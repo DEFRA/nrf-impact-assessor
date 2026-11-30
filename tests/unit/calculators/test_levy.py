@@ -92,6 +92,20 @@ def test_one_line_per_year_from_base_year_and_last_line_is_the_amount():
     assert levy.yearly_lines[-1].index_value == Decimal("427")
 
 
+def test_a_quote_retrieved_four_years_later_has_a_line_for_each_year():
+    levy = _levy("2675.00", 1000, 2031, y2031="432")
+
+    assert [line.year for line in levy.yearly_lines] == [
+        2027,
+        2028,
+        2029,
+        2030,
+        2031,
+    ]
+    assert levy.yearly_lines[-1].amount == Decimal("2804854.37")
+    assert levy.inflation_adjusted_amount == levy.yearly_lines[-1].amount
+
+
 def test_lines_are_not_compounded():
     # 100 x 302/300 = 100.67. Compounding from the rounded 2028 line would give
     # 100.33 x 302/301 = 100.66.
