@@ -1,6 +1,7 @@
 """Levy recalculation endpoint."""
 
 import asyncio
+import json
 import logging
 from datetime import UTC, datetime, timedelta
 
@@ -64,10 +65,57 @@ class LevyRecalculationRequest(BaseModel):
         return DEFAULT_EDP_ID if value is None or value == "" else value
 
 
-async def _parse_request(request: Request) -> LevyRecalculationRequest:
-    """Validate the recalculate request, returning 400 when invalid."""
+class _DuplicateKeyError(ValueError):
+    """A JSON object names the same key twice."""
+
+    def __init__(self, key: str):
+        super().__init__(key)
+        self.key = key
+
+
+def _reject_duplicate_keys(pairs: list[tuple[str, object]]) -> dict:
+    """Build a JSON object, raising on a repeated key instead of keeping the last."""
+    seen = {}
+    for key, value in pairs:
+        if key in seen:
+            raise _DuplicateKeyError(key)
+        seen[key] = value
+    return seen
+
+
+def _check_duplicate_keys(raw: bytes) -> None:
+    """Return 400 when the body repeats a key, which Pydantic would let the last win.
+
+    Malformed JSON is left for Pydantic to reject with its own error.
+    """
     try:
-        return LevyRecalculationRequest.model_validate_json(await request.body())
+        json.loads(raw, object_pairs_hook=_reject_duplicate_keys)
+    except _DuplicateKeyError as e:
+        raise HTTPException(
+            status_code=status.HTTP_400_BAD_REQUEST,
+            detail=[
+                {
+                    "type": "duplicate_key",
+                    "loc": [e.key],
+                    "msg": f"Duplicate key '{e.key}'",
+                }
+            ],
+        ) from None
+    except ValueError:
+        pass
+
+
+async def _parse_request(request: Request) -> LevyRecalculationRequest:
+    """Validate the recalculate request, returning 400 when invalid.
+
+    The body is parsed as JSON whatever the content-type, deliberately: the API
+    key header already blocks cross-site browser requests and the endpoint only
+    reads.
+    """
+    raw = await request.body()
+    _check_duplicate_keys(raw)
+    try:
+        return LevyRecalculationRequest.model_validate_json(raw)
     except ValidationError as e:
         raise HTTPException(
             status_code=status.HTTP_400_BAD_REQUEST,
