@@ -1,5 +1,6 @@
 """Tests for the POST /levy/recalculate endpoint."""
 
+import json
 from datetime import UTC, date, datetime
 from decimal import Decimal
 from types import SimpleNamespace
@@ -158,6 +159,39 @@ def test_returns_unprocessable_when_the_levy_is_too_large(client, db):
     )
 
 
+def test_prices_the_most_units_under_the_maximum_levy(client, db):
+    response = client.post(URL, json=VALID_BODY | {"units": 3_738_317})
+
+    assert response.status_code == 200
+    assert response.json()["provisionalAmount"] == 9_999_997_975.0
+    assert response.json()["inflationAdjustedAmount"] == 9_999_997_975.0
+
+
+def test_returns_unprocessable_for_the_first_units_over_the_maximum_levy(client, db):
+    response = client.post(URL, json=VALID_BODY | {"units": 3_738_318})
+
+    assert response.status_code == 422
+    assert response.json()["detail"].startswith(
+        "Levy of £10,000,000,650.00 for 3,738,318 units exceeds the maximum"
+    )
+
+
+@pytest.mark.parametrize("amount", ["9999999999.99", "9999999999.98", "9999999999.01"])
+def test_amounts_near_the_maximum_keep_their_pence_as_json(client, db, amount):
+    charge = _charge()
+    charge.base_price_per_unit = Decimal(amount)
+    charge.original_base_price_per_unit = Decimal(amount)
+    db["pricing"].return_value = _rows(charge)
+
+    response = client.post(URL, json=VALID_BODY | {"units": 1})
+
+    assert response.status_code == 200
+    body = json.loads(response.text, parse_float=Decimal)
+    assert body["provisionalAmount"] == Decimal(amount)
+    assert body["inflationAdjustedAmount"] == Decimal(amount)
+    assert body["originalBaseAmount"] == Decimal(amount)
+
+
 def test_returns_unprocessable_for_more_units_than_the_maximum(client, db):
     charge = _charge()
     charge.base_price_per_unit = Decimal("0.01")
@@ -196,8 +230,13 @@ def test_returns_unprocessable_when_an_index_is_missing(client, db):
     [
         {},
         VALID_BODY | {"edpId": 0},
+        VALID_BODY | {"edpId": -1},
+        VALID_BODY | {"edpId": 1.0},
+        VALID_BODY | {"edpId": 1.5},
         VALID_BODY | {"edpId": "one"},
+        VALID_BODY | {"edpId": "2026-10-14T08:30:00Z"},
         VALID_BODY | {"edpId": True},
+        VALID_BODY | {"units": None},
         VALID_BODY | {"units": 0},
         VALID_BODY | {"units": -1},
         VALID_BODY | {"units": "ten"},
@@ -205,6 +244,8 @@ def test_returns_unprocessable_when_an_index_is_missing(client, db):
         VALID_BODY | {"units": "10"},
         VALID_BODY | {"units": 10.0},
         VALID_BODY | {"edpId": "1"},
+        VALID_BODY | {"requestDate": None},
+        VALID_BODY | {"requestDate": "2026-02-30T08:30:00Z"},
         VALID_BODY | {"requestDate": 1791936000},
         {"edpId": 1, "requestDate": "2026-10-14T08:30:00Z"},
         VALID_BODY | {"requestDate": "14/10/2026"},
@@ -230,6 +271,8 @@ def test_returns_bad_request_for_an_invalid_body(client, db, body):
     "content",
     [
         b"{not json",
+        b"null",
+        b'"2026-10-14T08:30:00Z"',
         b'{"units": "\xff"}',
         b'{"units": "\\ud800", "requestDate": "2026-10-14T09:30:00Z"}',
         b'{"units": 10, "requestDate": "\\ud800"}',
@@ -243,6 +286,57 @@ def test_returns_bad_request_for_malformed_json(client, db, content):
     )
 
     assert response.status_code == 400
+    db["pricing"].assert_not_called()
+
+
+@pytest.mark.parametrize(
+    ("content", "key"),
+    [
+        (b'{"units": 3, "units": 4, "requestDate": "2026-10-14T08:30:00Z"}', "units"),
+        (b'{"units": 3, "units": 3, "requestDate": "2026-10-14T08:30:00Z"}', "units"),
+        (
+            (
+                b'{"edpId": 1, "edpId": 2, "units": 3,'
+                b' "requestDate": "2026-10-14T08:30:00Z"}'
+            ),
+            "edpId",
+        ),
+    ],
+)
+def test_returns_bad_request_for_a_duplicate_key(client, db, content, key):
+    response = client.post(
+        URL, content=content, headers={"content-type": "application/json"}
+    )
+
+    assert response.status_code == 400
+    assert response.json()["detail"] == [
+        {"type": "duplicate_key", "loc": [key], "msg": f"Duplicate key '{key}'"}
+    ]
+    db["pricing"].assert_not_called()
+
+
+@pytest.mark.parametrize(
+    "headers",
+    [
+        {},
+        {"content-type": "text/plain"},
+        {"content-type": "application/x-www-form-urlencoded"},
+        {"content-type": "application/json; charset=utf-8"},
+    ],
+)
+def test_reads_the_body_as_json_whatever_the_content_type(client, db, headers):
+    """The content-type is not checked: the body is always parsed as JSON."""
+    response = client.post(URL, content=json.dumps(VALID_BODY), headers=headers)
+
+    assert response.status_code == 200
+    assert response.json()["provisionalAmount"] == 26750.0
+
+
+@pytest.mark.parametrize("method", ["GET", "PUT"])
+def test_rejects_other_methods(client, db, method):
+    response = client.request(method, URL)
+
+    assert response.status_code == 405
     db["pricing"].assert_not_called()
 
 
