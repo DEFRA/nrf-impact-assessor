@@ -1,6 +1,32 @@
 name: Run Tests
 
 on:
+  # Runs the PostGIS integration and regression suites on PRs that touch the
+  # assessment code, its models or the schema, so results can't drift while
+  # code moves into separate packages
+  pull_request:
+    branches:
+      - main
+    paths:
+      - "app/assessments/**"
+      - "app/calculators/**"
+      - "app/common/timings.py"
+      - "app/config.py"
+      - "app/core/**"
+      - "app/data_sync/**"
+      - "app/debug.py"
+      - "app/gcn/**"
+      - "app/models/**"
+      - "app/nutrient/**"
+      - "app/repositories/**"
+      - "app/spatial/**"
+      - "alembic/**"
+      - "scripts/load_data.py"
+      - "tests/data/**"
+      - "tests/integration/**"
+      - "tests/regression/**"
+      - ".github/actions/run-impact-tests/**"
+      - ".github/workflows/run-tests.yml"
   workflow_dispatch:
     inputs:
       test_type:
@@ -13,9 +39,13 @@ on:
           - integration
           - regression
 
+concurrency:
+  group: run-tests-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   run-tests:
-    name: Run ${{ inputs.test_type }} tests
+    name: Run ${{ inputs.test_type || 'all' }} tests
     runs-on: ubuntu-latest
 
     services:
@@ -47,4 +77,4 @@ jobs:
       - name: Run tests
         uses: ./.github/actions/run-impact-tests
         with:
-          test_type: ${{ inputs.test_type }}
+          test_type: ${{ inputs.test_type || 'all' }}
