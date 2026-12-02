@@ -10,7 +10,7 @@ from pyproj import CRS
 from pyproj.exceptions import CRSError
 from shapely import set_precision
 
-from app.boundary.validation import SUPPORTED_CRS
+from app.core.spatial.crs import SUPPORTED_CRS
 
 
 class UnsupportedCRSError(ValueError):

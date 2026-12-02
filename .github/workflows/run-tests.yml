@@ -10,11 +10,9 @@ on:
     paths:
       - "app/assessments/**"
       - "app/calculators/**"
-      - "app/common/timings.py"
       - "app/config.py"
       - "app/core/**"
       - "app/data_sync/**"
-      - "app/debug.py"
       - "app/gcn/**"
       - "app/models/**"
       - "app/nutrient/**"

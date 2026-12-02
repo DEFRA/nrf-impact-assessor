@@ -8,17 +8,15 @@ import boto3
 from botocore.exceptions import ClientError
 from pydantic import ValidationError
 
+from app.core.spatial.crs import SUPPORTED_CRS
 from app.models.job import ImpactAssessmentJob
 
 logger = logging.getLogger(__name__)
 
 _max_body_bytes = 262_144  # SQS hard limit is 256 KiB
 
-# EPSG codes the assessment pipeline can handle. Mirrors
-# app.boundary.validation.SUPPORTED_CRS (kept local so the poll loop does not
-# pull in geopandas). A geometry that declares any other CRS is rejected here
+# A geometry that declares a CRS outside SUPPORTED_CRS is rejected here
 # rather than surviving into the outbound PATCH, which the backend rejects.
-_supported_crs_epsg = {27700, 4326}
 _epsg_pattern = re.compile(r"EPSG:{1,2}(\d+)$", re.IGNORECASE)
 
 
@@ -42,7 +40,7 @@ def _unsupported_declared_crs(job: ImpactAssessmentJob) -> str | None:
     if not isinstance(name, str):
         return repr(name)
     match = _epsg_pattern.search(name)
-    if match and int(match.group(1)) in _supported_crs_epsg:
+    if match and int(match.group(1)) in SUPPORTED_CRS:
         return None
     return name
 

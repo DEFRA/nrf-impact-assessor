@@ -19,10 +19,10 @@ from app.calculators import (
     calculate_land_use_uplift,
     calculate_wastewater_load,
 )
-from app.common import timings
 from app.config import CONSTANTS, AssessmentConfig, DebugConfig, RequiredColumns
+from app.core import timings
+from app.core.debug import save_debug_gdf
 from app.data_sync.active_version import get_active_version
-from app.debug import save_debug_gdf
 from app.models.db import (
     LookupTable,
     LpaBoundaries,

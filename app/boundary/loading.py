@@ -15,11 +15,8 @@ import geopandas as gpd
 from pyproj import CRS
 from pyproj.exceptions import CRSError
 
-from app.boundary.validation import (
-    SUPPORTED_CRS,
-    validate_coordinate_range,
-    validate_geometry,
-)
+from app.boundary.validation import validate_coordinate_range, validate_geometry
+from app.core.spatial.crs import SUPPORTED_CRS
 from app.spatial.utils import UnsupportedCRSError, ensure_crs
 
 WGS84 = "EPSG:4326"

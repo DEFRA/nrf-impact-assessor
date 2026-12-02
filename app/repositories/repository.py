@@ -18,8 +18,8 @@ from sqlalchemy import Select, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.common import timings
 from app.config import SpatialCacheConfig
+from app.core import timings
 from app.models.db import Base, DataLoadHistory
 
 _cache_cfg = SpatialCacheConfig()

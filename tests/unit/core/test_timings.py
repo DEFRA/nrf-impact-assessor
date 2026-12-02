@@ -1,6 +1,6 @@
 """Tests for the per-run phase timing collector."""
 
-from app.common import timings
+from app.core import timings
 
 
 def test_summary_renders_nested_phases_and_notes():
