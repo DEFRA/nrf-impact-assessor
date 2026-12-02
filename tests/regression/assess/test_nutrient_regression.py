@@ -114,6 +114,7 @@ def test_regression_single_site_assessment(
 
 
 @pytest.mark.regression
+@pytest.mark.full_data
 def test_regression_full_broads_wensum_assessment(
     production_repository: Repository,
     test_data_dir: Path,

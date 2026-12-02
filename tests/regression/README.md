@@ -114,27 +114,29 @@ tests/data/
 | **Purpose** | Test Repository layer | Test end-to-end results |
 | **Run** | `uv run pytest -m integration` | `uv run pytest -m regression` |
 
-## CI/CD Considerations
+## Fixture data and full data
 
-Regression tests are **not run by default** in CI due to:
-1. Long execution time (~3 minutes)
-2. Large data requirements (~5.4M polygons)
-3. Database dependency
+The regression tests run against two kinds of data, and markers say which one a test needs:
 
-### Options for CI:
+| Marker | Data | What it checks | Where it runs |
+|--------|------|----------------|---------------|
+| `fixture_data` | `tests/data/fixtures/`, loaded by `scripts/load_data.py --fixtures-dir` | Every output frame and column matches the golden files in `tests/data/expected/golden/` | CI, on every PR that touches assessment code, models, schema or test data |
+| `full_data` | The full reference dataset | Results match the legacy-script baselines for the full Broads & Wensum set | Manually, against a database holding the full data, before the final merge of each stage of the assessment packages split |
+| neither | Either | Single-site nutrient and both GCN routes match the legacy baselines | Both |
 
-**Option A: Manual execution**
-- Run regression tests manually before releases
-- Keep fast unit tests in automated CI
+```bash
+# What CI runs (fixture data)
+uv run pytest -m "regression and not full_data" --override-ini="addopts="
 
-**Option B: Cached database**
-- Save database dump after loading
-- Restore from dump in CI
-- Speeds up subsequent runs
+# Against a database holding the full reference data
+uv run pytest -m "regression and not fixture_data" --override-ini="addopts="
+```
 
-**Option C: Subset data**
-- Create a smaller test dataset for CI
-- Run full regression locally
+Check which data a database holds before relying on a result: the fixtures load one `coefficient_layer` row, the full data about 5.4M.
+
+### Recapturing the golden files
+
+The golden files only hold for the fixture data loaded the way CI loads it. Recapture them only when a change in results is intended, and say so in the PR. The steps are in the docstring of `scripts/capture_golden_outputs.py`.
 
 ## Troubleshooting
 

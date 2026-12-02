@@ -61,6 +61,18 @@ jobs:
           --health-timeout 5s
           --health-retries 10
           --health-start-period 30s
+      localstack:
+        image: localstack/localstack:3.2.0
+        env:
+          SERVICES: s3
+        ports:
+          - 4566:4566
+        options: >-
+          --health-cmd "curl -f localhost:4566/_localstack/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
+          --health-start-period 20s
 
     env:
       DB_HOST: localhost
