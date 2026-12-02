@@ -1,7 +1,6 @@
-"""Impact assessment implementations.
+"""Service-side glue around the assessment packages.
 
-Each module in this package implements a specific environmental impact
-assessment (nutrients, GCN, DLL, etc.) following the pattern:
-- Constructor: __init__(rlb_gdf, metadata, repository)
-- Run method: run() -> dict[str, DataFrame]
+The assessments themselves live in ``app.nutrient`` and ``app.gcn``. This
+package holds the adapters that turn their results into domain models and the
+pre-flight check that the reference tables an assessment reads are loaded.
 """

@@ -7,9 +7,9 @@ import pandas as pd
 import pytest
 from shapely.geometry import Polygon
 
-from app.assessments.nutrient import NutrientAssessment
 from app.core.config import DebugConfig
 from app.core.models import LpaBoundaries, Subcatchments, WwtwCatchments
+from app.nutrient.assessment import NutrientAssessment
 from app.nutrient.config import AssessmentConfig
 
 

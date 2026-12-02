@@ -9,7 +9,6 @@ on:
       - main
     paths:
       - "app/assessments/**"
-      - "app/calculators/**"
       - "app/config.py"
       - "app/core/**"
       - "app/data_sync/**"

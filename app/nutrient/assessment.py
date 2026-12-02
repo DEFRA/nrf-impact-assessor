@@ -12,11 +12,6 @@ import geopandas as gpd
 import numpy as np
 import pandas as pd
 
-from app.calculators import (
-    apply_buffer,
-    calculate_land_use_uplift,
-    calculate_wastewater_load,
-)
 from app.core import timings
 from app.core.active_version import get_active_version
 from app.core.config import DebugConfig
@@ -28,6 +23,11 @@ from app.core.models import (
     WwtwCatchments,
 )
 from app.core.repository import Repository
+from app.nutrient.calculators import (
+    apply_buffer,
+    calculate_land_use_uplift,
+    calculate_wastewater_load,
+)
 from app.nutrient.config import CONSTANTS, AssessmentConfig, RequiredColumns
 
 logger = logging.getLogger(__name__)

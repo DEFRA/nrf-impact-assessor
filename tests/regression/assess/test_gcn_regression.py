@@ -2,7 +2,7 @@
 
 Pluggable Architecture Regression Testing
 ==========================================
-This test validates that the pluggable GCN assessment (worker/assessments/gcn.py)
+This test validates that the pluggable GCN assessment (app/gcn/assessment.py)
 produces results that match the Phase 0 baseline (legacy/opensource_gcn.py)
 within acceptable tolerance.
 
@@ -105,7 +105,7 @@ def test_gcn_assessment_no_survey_route(
 ) -> None:
     """Test GCN assessment using national ponds dataset (no-survey route).
 
-    Validates that the pluggable GCN assessment (worker/assessments/gcn.py)
+    Validates that the pluggable GCN assessment (app/gcn/assessment.py)
     produces results matching Phase 0 baseline within acceptable tolerance.
 
     Args:

@@ -6,7 +6,7 @@ with greenspace coefficient adjustment and SuDS mitigation for larger sites.
 
 import numpy as np
 
-from app.calculators.suds import apply_suds_mitigation
+from app.nutrient.calculators.suds import apply_suds_mitigation
 from app.nutrient.config import GreenspaceConfig, SuDsConfig
 
 

@@ -6,7 +6,7 @@ Tests all calculator functions with known inputs/outputs from IATScript.
 import numpy as np
 import pytest
 
-from app.calculators import (
+from app.nutrient.calculators import (
     apply_buffer,
     apply_suds_mitigation,
     calculate_land_use_uplift,

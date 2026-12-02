@@ -7,7 +7,7 @@ import pandas as pd
 import pytest
 from shapely.geometry import Point, Polygon
 
-from app.assessments.gcn import (
+from app.gcn.assessment import (
     GcnAssessment,
     _calculate_habitat_impact,
     _calculate_pond_frequency,
