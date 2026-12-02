@@ -15,7 +15,7 @@ from shapely.geometry import MultiPolygon, Polygon
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"

@@ -20,7 +20,7 @@ import pytest
 from load_data import SpatialDataLoader
 from sqlalchemy import text
 
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 from app.runner.runner import run_assessment
 
 pytestmark = pytest.mark.integration

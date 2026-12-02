@@ -6,7 +6,7 @@ import geopandas as gpd
 import pytest
 from shapely.geometry import Polygon
 
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 from app.runner.runner import run_assessment
 
 pytestmark = pytest.mark.integration

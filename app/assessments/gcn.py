@@ -13,16 +13,16 @@ from geoalchemy2.functions import ST_GeomFromText, ST_Intersects, ST_SetSRID
 from shapely.ops import unary_union
 from sqlalchemy import select
 
-from app.gcn.config import DEFAULT_GCN_CONFIG, GcnConfig
-from app.gcn.models import GcnPonds, GcnRiskZones
-from app.repositories.repository import Repository
-from app.spatial.operations import (
+from app.core.repository import Repository
+from app.core.spatial.operations import (
     clip_gdf,
     make_valid_geometries,
     spatial_join_intersect,
 )
-from app.spatial.overlay import buffer_with_dissolve
-from app.spatial.utils import ensure_crs
+from app.core.spatial.overlay import buffer_with_dissolve
+from app.core.spatial.utils import ensure_crs
+from app.gcn.config import DEFAULT_GCN_CONFIG, GcnConfig
+from app.gcn.models import GcnPonds, GcnRiskZones
 
 logger = logging.getLogger(__name__)
 

@@ -77,7 +77,7 @@ from app.core.models import (  # noqa: E402
 )
 from app.gcn.models import GcnPonds, GcnRiskZones  # noqa: E402
 from app.repositories.engine import create_db_engine  # noqa: E402
-from app.repositories.repository import Repository  # noqa: E402
+from app.core.repository import Repository  # noqa: E402
 
 CRS_BRITISH_NATIONAL_GRID = "EPSG:27700"
 

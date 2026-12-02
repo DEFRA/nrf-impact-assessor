@@ -10,7 +10,7 @@ import pandas as pd
 
 from app.assessments.gcn import GcnAssessment
 from app.assessments.nutrient import NutrientAssessment
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 logger = logging.getLogger(__name__)
 

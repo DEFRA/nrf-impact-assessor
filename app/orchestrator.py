@@ -16,6 +16,7 @@ from app.clients.backend_client import BackendClient
 from app.clients.payload_mapper import build_quote_patch_payload
 from app.common.tracing import ctx_trace_id
 from app.config import AWSConfig
+from app.core.repository import Repository
 from app.data_sync.service import resolve_active_provenance
 from app.levy.calculator import (
     LevyCalculation,
@@ -26,7 +27,6 @@ from app.models.enums import AssessmentType
 from app.models.job import ImpactAssessmentJob
 from app.repositories.audit import record_model_result
 from app.repositories.levy import resolve_edp_id
-from app.repositories.repository import Repository
 from app.runner.runner import run_assessment
 
 logger = logging.getLogger(__name__)

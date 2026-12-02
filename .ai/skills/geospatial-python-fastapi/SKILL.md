@@ -16,7 +16,7 @@ Use repository examples as the source of truth:
 
 - `app/core/models.py` for SQLAlchemy 2 + GeoAlchemy model style.
 - `app/boundary/router.py`, `app/wwtw/router.py`, and `app/tiles/router.py` for API boundary and CRS patterns.
-- `app/repositories/repository.py` for PostGIS query patterns.
+- `app/core/repository.py` for PostGIS query patterns.
 - `scripts/load_data.py` for batch GeoPandas ingestion.
 
 ## API Endpoint Checklists

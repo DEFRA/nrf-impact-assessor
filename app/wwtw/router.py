@@ -24,8 +24,8 @@ from shapely.geometry import shape
 from sqlalchemy import select, text
 
 from app.core.models import LookupTable, WwtwCatchments
+from app.core.repository import Repository
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

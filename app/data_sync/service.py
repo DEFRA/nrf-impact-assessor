@@ -28,6 +28,7 @@ from app.core.models import (
     Subcatchments,
     WwtwCatchments,
 )
+from app.core.repository import clear_spatial_caches
 from app.data_sync.manifest import Manifest, TableEntry
 from app.data_sync.qc import parse_qc_failures
 from app.data_sync.qc_rules import load_qc_rules
@@ -40,7 +41,6 @@ from app.gcn.models import GcnPonds, GcnRiskZones
 from app.models.db import DataSyncRun
 from app.models.domain import DataProvenance, TableProvenance
 from app.repositories.engine import create_db_engine, get_shared_repository
-from app.repositories.repository import clear_spatial_caches
 
 logger = logging.getLogger(__name__)
 

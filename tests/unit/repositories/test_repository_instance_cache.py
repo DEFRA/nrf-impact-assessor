@@ -7,7 +7,7 @@ from sqlalchemy import create_engine
 
 from app.core import timings
 from app.core.config import SpatialCacheConfig
-from app.repositories.repository import Repository, clear_spatial_caches
+from app.core.repository import Repository, clear_spatial_caches
 
 
 def _repository(monkeypatch: pytest.MonkeyPatch, rows: list) -> Repository:

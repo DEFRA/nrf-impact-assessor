@@ -30,10 +30,10 @@ from app.clients.backend_client import BackendClient
 from app.common.proxy_utils import configure_proxy_settings
 from app.common.tls import init_custom_certificates
 from app.config import ApiServerConfig, AWSConfig, BackendConfig, DatabaseSettings
+from app.core.repository import Repository
 from app.models.enums import AssessmentType
 from app.orchestrator import JobOrchestrator
 from app.repositories.engine import create_db_engine
-from app.repositories.repository import Repository
 
 
 class WorkerConfig:

@@ -9,7 +9,7 @@ This module provides common spatial operations used across assessments:
 import geopandas as gpd
 from shapely import make_valid, set_precision
 
-from app.spatial.utils import apply_precision
+from app.core.spatial.utils import apply_precision
 
 
 def clip_gdf(

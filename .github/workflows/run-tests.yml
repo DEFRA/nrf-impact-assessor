@@ -17,7 +17,6 @@ on:
       - "app/models/**"
       - "app/nutrient/**"
       - "app/repositories/**"
-      - "app/spatial/**"
       - "alembic/**"
       - "scripts/load_data.py"
       - "tests/data/**"

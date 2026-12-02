@@ -210,7 +210,7 @@ def get_shared_repository():
     engine = get_shared_engine()
     with _SHARED_LOCK:
         if _SHARED_REPOSITORY is None:
-            from app.repositories.repository import Repository
+            from app.core.repository import Repository
 
             _SHARED_REPOSITORY = Repository(engine)
         return _SHARED_REPOSITORY

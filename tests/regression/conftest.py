@@ -9,7 +9,7 @@ import pytest
 from sqlalchemy import create_engine
 
 from app.config import DatabaseSettings
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 # Maps internal DataFrame column names to the legacy baseline CSV column names.
 # Kept in sync between the regression tests and the baseline update script.

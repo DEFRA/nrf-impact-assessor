@@ -14,7 +14,7 @@ import geopandas as gpd
 import pandas as pd
 from shapely.ops import unary_union
 
-from app.spatial.utils import apply_precision
+from app.core.spatial.utils import apply_precision
 
 logger = logging.getLogger(__name__)
 

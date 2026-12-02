@@ -1,12 +1,12 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
-from app.gcn.models import GcnRiskZones
-from app.repositories.repository import (
+from app.core.repository import (
     _intersection_cache_key,
     _land_use_cache_key,
     _spatial_cache_generation,
 )
+from app.gcn.models import GcnRiskZones
 
 
 def test_spatial_cache_generation_uses_latest_successful_data_load():

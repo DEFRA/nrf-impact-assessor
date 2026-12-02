@@ -27,8 +27,8 @@ from app.core.models import (
     Subcatchments,
     WwtwCatchments,
 )
+from app.core.repository import Repository
 from app.nutrient.config import CONSTANTS, AssessmentConfig, RequiredColumns
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

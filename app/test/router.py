@@ -39,6 +39,7 @@ from app.clients.backend_client import BackendClient
 from app.clients.payload_mapper import build_quote_patch_payload
 from app.common.tracing import ctx_trace_id
 from app.config import AWSConfig, BackendConfig
+from app.core.repository import Repository
 from app.data_sync.service import REFERENCE_TABLES
 from app.levy.calculator import LEVY_CALCULATOR_VERSION, LevyCalculation
 from app.models.domain import (
@@ -53,7 +54,6 @@ from app.models.domain import (
 from app.models.enums import AssessmentType
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 from app.runner.runner import run_assessment
 
 _NRF_REFERENCE_PATTERN = re.compile(r"^NRL-\d{6}$")

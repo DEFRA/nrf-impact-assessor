@@ -74,7 +74,7 @@ ignore = [
 "tests/**/*.py" = ["S101"]        # Allow to assert in tests
 "app/**/test_*.py" = ["S101"]     # Allow to assert in app test files
 "scripts/load_data.py" = ["ALL"]
-"app/repositories/repository.py" = ["S608"]
+"app/core/repository.py" = ["S608"]
 
 # Enable auto-fixing
 fixable = ["ALL"]

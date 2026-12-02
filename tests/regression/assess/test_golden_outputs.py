@@ -19,7 +19,7 @@ from capture_golden_outputs import (
     run_scenario,
 )
 
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 pytestmark = [pytest.mark.regression, pytest.mark.fixture_data]
 

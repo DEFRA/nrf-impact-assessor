@@ -43,8 +43,8 @@ from app.boundary.validation import validate_coordinate_range
 from app.config import ApiServerConfig
 from app.core.active_version import get_active_version
 from app.core.models import EdpBoundaryLayer, EdpExcludedAreas
+from app.core.repository import Repository
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

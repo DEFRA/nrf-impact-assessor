@@ -6,8 +6,8 @@ from shapely.geometry import Polygon
 from sqlalchemy.engine import Engine
 
 from app.core import timings
+from app.core.repository import Repository, clear_spatial_caches
 from app.gcn.models import GcnRiskZones
-from app.repositories.repository import Repository, clear_spatial_caches
 
 pytestmark = pytest.mark.integration
 

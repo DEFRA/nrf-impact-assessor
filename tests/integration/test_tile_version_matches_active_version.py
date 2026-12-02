@@ -13,8 +13,8 @@ from sqlalchemy import text
 
 import app.tiles.router as tiles_router_module
 from app.core.active_version import get_active_version
+from app.core.repository import Repository
 from app.data_sync.active_version import set_active_version
-from app.repositories.repository import Repository
 from app.tiles.router import TILE_LAYERS, _resolve_layer_version
 
 pytestmark = pytest.mark.integration

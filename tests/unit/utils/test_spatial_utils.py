@@ -8,7 +8,7 @@ from shapely.geometry import Point, Polygon
 
 def test_ensure_crs_no_transformation_when_already_correct():
     """Test that no transformation occurs when GDF is already in target CRS."""
-    from app.spatial import ensure_crs
+    from app.core.spatial.utils import ensure_crs
 
     # Arrange: Create GeoDataFrame in BNG (EPSG:27700)
     gdf = gpd.GeoDataFrame(
@@ -27,7 +27,7 @@ def test_ensure_crs_no_transformation_when_already_correct():
 
 def test_ensure_crs_transformation_when_different():
     """Test that transformation occurs when CRS differs."""
-    from app.spatial import ensure_crs
+    from app.core.spatial.utils import ensure_crs
 
     # Arrange: Create GeoDataFrame in WGS84 (EPSG:4326)
     gdf = gpd.GeoDataFrame({"id": [1]}, geometry=[Point(-1.5, 53.8)], crs="EPSG:4326")
@@ -44,7 +44,7 @@ def test_ensure_crs_transformation_when_different():
 
 def test_ensure_crs_raises_error_when_no_crs():
     """Test that error is raised when input has no CRS."""
-    from app.spatial import ensure_crs
+    from app.core.spatial.utils import ensure_crs
 
     # Arrange: Create GeoDataFrame without CRS
     gdf = gpd.GeoDataFrame({"id": [1]}, geometry=[Point(0, 0)], crs=None)
@@ -56,7 +56,7 @@ def test_ensure_crs_raises_error_when_no_crs():
 
 def test_ensure_crs_custom_target():
     """Test that custom target CRS works."""
-    from app.spatial import ensure_crs
+    from app.core.spatial.utils import ensure_crs
 
     # Arrange: Create GeoDataFrame in BNG
     gdf = gpd.GeoDataFrame(
@@ -74,7 +74,7 @@ def test_ensure_crs_custom_target():
 
 def test_ensure_crs_rejects_unsupported_crs():
     """Test that an unsupported but valid CRS (e.g. Web Mercator) is rejected."""
-    from app.spatial.utils import UnsupportedCRSError, ensure_crs
+    from app.core.spatial.utils import UnsupportedCRSError, ensure_crs
 
     gdf = gpd.GeoDataFrame({"id": [1]}, geometry=[Point(0, 0)], crs="EPSG:3857")
 
@@ -86,7 +86,7 @@ def test_ensure_crs_rejects_unsupported_crs():
 
 def test_partition_by_bounds_no_duplicate_rows_on_chunk_boundary():
     """Test chunk partitioning does not duplicate features on boundaries."""
-    from app.spatial.overlay import _partition_by_bounds
+    from app.core.spatial.overlay import _partition_by_bounds
 
     # Build 100 features
     input_geoms = [
@@ -113,7 +113,7 @@ def test_partition_by_bounds_assigns_centroid_on_the_split_to_one_chunk():
     If both strips included their shared edge, such a feature would be
     processed twice and the parallel overlay would emit a duplicate row.
     """
-    from app.spatial.overlay import _partition_by_bounds
+    from app.core.spatial.overlay import _partition_by_bounds
 
     # Unit squares centred on x = 0, 1, 2 give total bounds -0.5..2.5.
     # With two chunks the split falls at x = 1.0, exactly on a centroid.

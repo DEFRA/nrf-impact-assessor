@@ -17,8 +17,8 @@ from sqlalchemy import text
 
 from app.config import TileServerConfig
 from app.core.active_version import get_active_version
+from app.core.repository import Repository
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

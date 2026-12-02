@@ -17,7 +17,7 @@ from sqlalchemy import func, select
 
 from app.core.active_version import get_active_version
 from app.core.models import NnCatchments
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 
 def find_intersecting_catchments(

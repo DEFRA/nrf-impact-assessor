@@ -4,7 +4,7 @@ import geopandas as gpd
 import pytest
 from shapely.geometry import Polygon
 
-from app.spatial.overlay import spatial_difference_with_precision
+from app.core.spatial.overlay import spatial_difference_with_precision
 
 
 def test_spatial_difference_with_precision_basic():
@@ -60,7 +60,7 @@ def test_spatial_difference_with_precision_parallel_fallback(monkeypatch):
         raise PermissionError(msg)
 
     monkeypatch.setattr(
-        "app.spatial.overlay.ProcessPoolExecutor", _raise_permission_error
+        "app.core.spatial.overlay.ProcessPoolExecutor", _raise_permission_error
     )
 
     result_parallel = spatial_difference_with_precision(

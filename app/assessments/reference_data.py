@@ -22,7 +22,7 @@ from app.core.models import (
     Subcatchments,
     WwtwCatchments,
 )
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 logger = logging.getLogger(__name__)
 
