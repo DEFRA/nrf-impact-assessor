@@ -1,7 +1,7 @@
 from datetime import UTC, datetime
 from unittest.mock import MagicMock
 
-from app.models.db import GcnRiskZones
+from app.gcn.models import GcnRiskZones
 from app.repositories.repository import (
     _intersection_cache_key,
     _land_use_cache_key,

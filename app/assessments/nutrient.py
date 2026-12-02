@@ -22,14 +22,14 @@ from app.calculators import (
 from app.config import CONSTANTS, AssessmentConfig, DebugConfig, RequiredColumns
 from app.core import timings
 from app.core.debug import save_debug_gdf
-from app.data_sync.active_version import get_active_version
-from app.models.db import (
+from app.core.models import (
     LookupTable,
     LpaBoundaries,
     NnCatchments,
     Subcatchments,
     WwtwCatchments,
 )
+from app.data_sync.active_version import get_active_version
 from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)

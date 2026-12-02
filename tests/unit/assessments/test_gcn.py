@@ -13,7 +13,7 @@ from app.assessments.gcn import (
     _calculate_pond_frequency,
 )
 from app.config import GcnConfig
-from app.models.db import GcnPonds, GcnRiskZones
+from app.gcn.models import GcnPonds, GcnRiskZones
 
 
 @pytest.fixture

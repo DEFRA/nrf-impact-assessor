@@ -12,11 +12,12 @@ from sqlalchemy.exc import IntegrityError
 from sqlalchemy.orm import Session
 
 from app.config import AWSConfig, DatabaseSettings, DataSyncConfig
+from app.core.models import DataLoadHistory
 from app.data_sync.active_version import rollback_table
 from app.data_sync.manifest import Manifest
 from app.data_sync.restore import restore_lock_key
 from app.data_sync.service import run_data_sync
-from app.models.db import DataLoadHistory, DataRollbackEvent, DataSyncRun
+from app.models.db import DataRollbackEvent, DataSyncRun
 from app.repositories.engine import create_db_engine
 from app.repositories.repository import clear_spatial_caches
 

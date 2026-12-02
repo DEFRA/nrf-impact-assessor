@@ -15,6 +15,18 @@ from sqlalchemy.orm import Session
 
 from app.aws.s3 import S3Client, S3ObjectError
 from app.config import AWSConfig, DatabaseSettings, DataSyncConfig
+from app.core.models import (
+    CoefficientLayer,
+    DataLoadHistory,
+    EdpBoundaryLayer,
+    EdpEdges,
+    EdpExcludedAreas,
+    LookupTable,
+    LpaBoundaries,
+    NnCatchments,
+    Subcatchments,
+    WwtwCatchments,
+)
 from app.data_sync.active_version import get_active_version
 from app.data_sync.manifest import Manifest, TableEntry
 from app.data_sync.qc import parse_qc_failures
@@ -24,21 +36,8 @@ from app.data_sync.restore import (
     old_version_cleanup_sql,
     restore_all_atomic,
 )
-from app.models.db import (
-    CoefficientLayer,
-    DataLoadHistory,
-    DataSyncRun,
-    EdpBoundaryLayer,
-    EdpEdges,
-    EdpExcludedAreas,
-    GcnPonds,
-    GcnRiskZones,
-    LookupTable,
-    LpaBoundaries,
-    NnCatchments,
-    Subcatchments,
-    WwtwCatchments,
-)
+from app.gcn.models import GcnPonds, GcnRiskZones
+from app.models.db import DataSyncRun
 from app.models.domain import DataProvenance, TableProvenance
 from app.repositories.engine import create_db_engine, get_shared_repository
 from app.repositories.repository import clear_spatial_caches

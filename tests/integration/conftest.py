@@ -226,7 +226,7 @@ def sample_lookup_data(repository: Repository) -> dict:
     """
     from sqlalchemy import insert
 
-    from app.models.db import LookupTable
+    from app.core.models import LookupTable
 
     lookup_data = {
         "id": uuid4(),

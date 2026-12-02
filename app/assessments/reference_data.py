@@ -14,7 +14,7 @@ import logging
 
 from sqlalchemy import func, select
 
-from app.models.db import (
+from app.core.models import (
     CoefficientLayer,
     LookupTable,
     LpaBoundaries,

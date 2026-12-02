@@ -20,7 +20,7 @@ from sqlalchemy.orm import Session, sessionmaker
 
 from app.config import SpatialCacheConfig
 from app.core import timings
-from app.models.db import Base, DataLoadHistory
+from app.core.models import Base, DataLoadHistory
 
 _cache_cfg = SpatialCacheConfig()
 _land_use_cache: TTLCache = TTLCache(

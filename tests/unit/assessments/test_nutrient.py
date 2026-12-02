@@ -8,7 +8,7 @@ import pytest
 from shapely.geometry import Polygon
 
 from app.assessments.nutrient import NutrientAssessment
-from app.models.db import LpaBoundaries, Subcatchments, WwtwCatchments
+from app.core.models import LpaBoundaries, Subcatchments, WwtwCatchments
 
 
 @pytest.fixture

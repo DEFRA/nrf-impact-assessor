@@ -14,7 +14,7 @@ from shapely.ops import unary_union
 from sqlalchemy import select
 
 from app.config import DEFAULT_GCN_CONFIG, GcnConfig
-from app.models.db import GcnPonds, GcnRiskZones
+from app.gcn.models import GcnPonds, GcnRiskZones
 from app.repositories.repository import Repository
 from app.spatial.operations import (
     clip_gdf,

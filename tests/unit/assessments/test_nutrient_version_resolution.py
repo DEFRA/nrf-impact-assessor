@@ -3,7 +3,7 @@ from unittest.mock import MagicMock
 import pytest
 
 from app.assessments.nutrient import NutrientAssessment
-from app.models.db import NnCatchments
+from app.core.models import NnCatchments
 
 
 @pytest.fixture

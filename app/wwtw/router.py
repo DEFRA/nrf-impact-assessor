@@ -23,7 +23,7 @@ from pydantic.alias_generators import to_camel
 from shapely.geometry import shape
 from sqlalchemy import select, text
 
-from app.models.db import LookupTable, WwtwCatchments
+from app.core.models import LookupTable, WwtwCatchments
 from app.repositories.engine import get_shared_repository
 from app.repositories.repository import Repository
 

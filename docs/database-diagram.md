@@ -284,7 +284,7 @@ spatially at query time.
 ## UUID primary keys have no database default
 
 Every `uuid` primary key here is `default=uuid4` in SQLAlchemy — applied in
-**Python**, not by Postgres (see `app/models/db.py`). `information_schema`
+**Python**, not by Postgres (see `app/core/models.py`, `app/gcn/models.py` and `app/models/db.py`). `information_schema`
 therefore reports no default, and a raw `INSERT` that omits the id will fail.
 The same applies to `version`, which the models default to `1`.
 
