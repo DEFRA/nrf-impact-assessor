@@ -212,13 +212,10 @@ def _gdf_execute_query(wwtw, lpa, subcatchments, nn) -> gpd.GeoDataFrame:
     return nn.copy()
 
 
-def _scalar_execute_query(stmt, wwtw_lookup):
+def _scalar_execute_query(stmt):
     stmt_str = str(stmt).lower()
     if "max" in stmt_str and "version" in stmt_str:
         return [1]
-    for pv in stmt.compile().params.values():
-        if pv == "wwtw_lookup":
-            return [wwtw_lookup]
     return []
 
 
@@ -306,7 +303,7 @@ def mock_repository(
                 sample_subcatchments,
                 sample_nn_catchments,
             )
-        return _scalar_execute_query(stmt, sample_wwtw_lookup)
+        return _scalar_execute_query(stmt)
 
     def majority_overlap_postgis_side_effect(
         input_gdf,
@@ -351,6 +348,9 @@ def mock_repository(
         )
 
     repo.execute_query.side_effect = execute_query_side_effect
+    repo.load_lookup_table.side_effect = lambda *_: pd.DataFrame(
+        sample_wwtw_lookup.data
+    )
     repo.majority_overlap_postgis.side_effect = majority_overlap_postgis_side_effect
     repo.batch_majority_overlap_postgis.side_effect = (
         batch_majority_overlap_postgis_side_effect
@@ -380,9 +380,10 @@ def test_run_assessment_basic(sample_rlb, mock_repository):
     assert "p_total" in result_df.columns
     assert "dev_area_ha" in result_df.columns
 
-    # Verify repository was called (execute_query for the WwTW lookup fetch;
-    # version lookups now use session() directly)
-    assert mock_repository.execute_query.call_count == 1
+    # Version lookups use session() directly; the WwTW lookup comes from the
+    # repository's lookup cache.
+    assert mock_repository.load_lookup_table.call_count == 1
+    assert mock_repository.load_lookup_table.call_args.args[0] == "wwtw_lookup"
     assert mock_repository.batch_majority_overlap_postgis.call_count == 1
     assert mock_repository.land_use_intersection_postgis.call_count == 1
 

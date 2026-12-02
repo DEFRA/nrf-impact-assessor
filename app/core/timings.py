@@ -17,7 +17,7 @@ from contextvars import ContextVar
 from dataclasses import dataclass, field
 from typing import Any
 
-__all__ = ["TimingCollector", "collect", "phase", "record", "note"]
+__all__ = ["TimingCollector", "collect", "count", "phase", "record", "note"]
 
 
 @dataclass
@@ -54,6 +54,11 @@ class TimingCollector:
     def note(self, key: str, value: Any) -> None:
         """Attach a detail (row counts, feature counts) to the current phase."""
         self._stack[-1].notes[key] = value
+
+    def count(self, key: str) -> None:
+        """Add one to a counter note on the current phase, e.g. cache hits."""
+        notes = self._stack[-1].notes
+        notes[key] = notes.get(key, 0) + 1
 
     @property
     def total_seconds(self) -> float:
@@ -122,3 +127,10 @@ def note(key: str, value: Any) -> None:
     collector = _current.get()
     if collector is not None:
         collector.note(key, value)
+
+
+def count(key: str) -> None:
+    """Add one to a counter on the active phase, if a collector is active."""
+    collector = _current.get()
+    if collector is not None:
+        collector.count(key)

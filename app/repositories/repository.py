@@ -7,44 +7,41 @@ tables stored in PostGIS using SQLAlchemy 2.x query builder patterns.
 import hashlib
 import logging
 import re
+import threading
 import time
+import weakref
 from enum import Enum as PyEnum
 from typing import Any
 
 import geopandas as gpd
 import pandas as pd
 from cachetools import TTLCache
-from sqlalchemy import Select, func, select, text
-from sqlalchemy.engine import Engine
+from sqlalchemy import Select, create_engine, func, select, text
+from sqlalchemy.engine import URL, Engine
 from sqlalchemy.orm import Session, sessionmaker
 
 from app.core import timings
 from app.core.config import SpatialCacheConfig
-from app.core.models import Base, DataLoadHistory
+from app.core.models import Base, DataLoadHistory, LookupTable
 from app.core.sql import assert_safe_identifier, assert_safe_qualified
-
-_cache_cfg = SpatialCacheConfig()
-_land_use_cache: TTLCache = TTLCache(
-    maxsize=_cache_cfg.max_size, ttl=_cache_cfg.ttl_seconds
-)
-_intersection_cache: TTLCache = TTLCache(
-    maxsize=_cache_cfg.max_size, ttl=_cache_cfg.ttl_seconds
-)
 
 logger = logging.getLogger(__name__)
 
+# Every Repository still in use, so clear_spatial_caches() can reach them all.
+_live_repositories: weakref.WeakSet[Repository] = weakref.WeakSet()
+
 
 def clear_spatial_caches() -> None:
-    """Drop all cached spatial query results.
+    """Drop the cached query results of every Repository in this process.
 
-    The caches key on input geometry and (for land use) the resolved data
-    version, but not on the underlying table contents. A data-sync reload can
-    replace reference data without bumping the version, leaving cached results
-    stale until their TTL expires. Call this after a successful reload so the
-    next query re-reads from the database.
+    The caches key on input geometry and the resolved data version, but not on
+    the underlying table contents. A data-sync reload can replace reference
+    data without bumping the version, leaving cached results stale until their
+    TTL expires. Call this after a successful reload so the next query
+    re-reads from the database.
     """
-    _land_use_cache.clear()
-    _intersection_cache.clear()
+    for repository in list(_live_repositories):
+        repository.clear_caches()
     logger.info("Cleared spatial query caches")
 
 
@@ -135,11 +132,54 @@ def _intersection_cache_key(
 
 
 class Repository:
-    """Repository for accessing spatial reference data and lookup tables."""
+    """Repository for accessing spatial reference data and lookup tables.
 
-    def __init__(self, engine: Engine):
+    Query results are cached on the instance, so two repositories on
+    different databases never share results, even where both hold the same
+    data version.
+    """
+
+    def __init__(self, engine: Engine, cache_config: SpatialCacheConfig | None = None):
+        """Use `engine` for every query.
+
+        `cache_config` defaults to values read from the environment.
+        """
         self.engine = engine
         self._session_factory = sessionmaker(bind=engine, expire_on_commit=False)
+        cache_config = (
+            cache_config if cache_config is not None else SpatialCacheConfig()
+        )
+        self._land_use_cache: TTLCache = TTLCache(
+            maxsize=cache_config.max_size, ttl=cache_config.ttl_seconds
+        )
+        self._intersection_cache: TTLCache = TTLCache(
+            maxsize=cache_config.max_size, ttl=cache_config.ttl_seconds
+        )
+        # Lookup rows are fixed once written, so these have no TTL.
+        self._lookup_cache: dict[tuple[str, int], pd.DataFrame] = {}
+        self._lookup_cache_lock = threading.Lock()
+        _live_repositories.add(self)
+
+    @classmethod
+    def from_url(
+        cls,
+        url: str | URL,
+        cache_config: SpatialCacheConfig | None = None,
+        **engine_kwargs: Any,
+    ) -> Repository:
+        """Build a Repository with its own engine for the database at `url`.
+
+        `engine_kwargs` go to `sqlalchemy.create_engine`. `close()` disposes
+        of the engine.
+        """
+        return cls(create_engine(url, **engine_kwargs), cache_config=cache_config)
+
+    def clear_caches(self) -> None:
+        """Drop every query result cached on this repository."""
+        self._land_use_cache.clear()
+        self._intersection_cache.clear()
+        with self._lookup_cache_lock:
+            self._lookup_cache.clear()
 
     def session(self) -> Session:
         """Create a new SQLAlchemy session."""
@@ -409,9 +449,11 @@ class Repository:
                 nn_version=nn_version,
                 generation=generation,
             )
-            if cache_key in _land_use_cache:
+            if cache_key in self._land_use_cache:
                 logger.debug("land_use_intersection_postgis cache hit")
-                return _land_use_cache[cache_key].copy()
+                timings.count("land_use_cache_hit")
+                return self._land_use_cache[cache_key].copy()
+            timings.count("land_use_cache_miss")
 
             session.execute(
                 text(
@@ -508,7 +550,7 @@ class Repository:
             "area_in_nn_catchment_ha",
         ]
         result = pd.DataFrame(rows, columns=columns)
-        _land_use_cache[cache_key] = result
+        self._land_use_cache[cache_key] = result
         return result.copy()
 
     def intersection_postgis(
@@ -548,9 +590,11 @@ class Repository:
             json_extracts=json_extracts,
             generation=generation,
         )
-        if cache_key in _intersection_cache:
+        if cache_key in self._intersection_cache:
             logger.debug("intersection_postgis cache hit")
-            return _intersection_cache[cache_key].copy()
+            timings.count("intersection_cache_hit")
+            return self._intersection_cache[cache_key].copy()
+        timings.count("intersection_cache_miss")
 
         overlay_cols = [getattr(overlay_table, col) for col in overlay_columns]
 
@@ -577,8 +621,39 @@ class Repository:
         result = gpd.read_postgis(
             stmt, self.engine, geom_col="geometry", crs="EPSG:27700"
         )
-        _intersection_cache[cache_key] = result
+        self._intersection_cache[cache_key] = result
         return result.copy()
+
+    def load_lookup_table(self, name: str, version: int) -> pd.DataFrame:
+        """Return the `lookup_table` row `name` at `version` as a DataFrame.
+
+        The result is cached on this repository and shared between callers,
+        so don't modify it.
+
+        Raises:
+            ValueError: no row holds that name and version.
+        """
+        cache_key = (name, version)
+        with self._lookup_cache_lock:
+            if cache_key in self._lookup_cache:
+                timings.count("lookup_cache_hit")
+                return self._lookup_cache[cache_key]
+        timings.count("lookup_cache_miss")
+
+        stmt = (
+            select(LookupTable)
+            .where(LookupTable.name == name, LookupTable.version == version)
+            .limit(1)
+        )
+        rows = self.execute_query(stmt, as_gdf=False)
+        if not rows:
+            msg = f"no lookup_table row for name={name!r} at version={version}"
+            raise ValueError(msg)
+        df = pd.DataFrame(rows[0].data)
+
+        with self._lookup_cache_lock:
+            self._lookup_cache[cache_key] = df
+        return df
 
     def close(self) -> None:
         """Close the repository and dispose of the engine."""

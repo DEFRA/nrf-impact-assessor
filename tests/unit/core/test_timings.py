@@ -23,6 +23,7 @@ def test_summary_renders_nested_phases_and_notes():
 def test_helpers_are_noops_without_an_active_collector():
     timings.note("key", "value")
     timings.record("step", 1.0)
+    timings.count("hits")
     with timings.phase("orphan"):
         pass
 
@@ -37,3 +38,13 @@ def test_collector_is_scoped_to_its_block():
     assert "a=" in first.summary()
     assert "a=" not in second.summary()
     assert "b=" in second.summary()
+
+
+def test_count_adds_up_on_the_current_phase():
+    with timings.collect() as collected, timings.phase("land_use"):
+        timings.count("cache_miss")
+        timings.count("cache_hit")
+        timings.count("cache_hit")
+
+    assert "land_use=" in collected.summary()
+    assert "[cache_miss=1 cache_hit=2]" in collected.summary()

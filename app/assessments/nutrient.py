@@ -6,13 +6,11 @@ provides data access through the repository.
 """
 
 import logging
-import threading
 import time
 
 import geopandas as gpd
 import numpy as np
 import pandas as pd
-from sqlalchemy import select
 
 from app.calculators import (
     apply_buffer,
@@ -24,7 +22,6 @@ from app.core.active_version import get_active_version
 from app.core.config import DebugConfig
 from app.core.debug import save_debug_gdf
 from app.core.models import (
-    LookupTable,
     LpaBoundaries,
     NnCatchments,
     Subcatchments,
@@ -34,15 +31,6 @@ from app.nutrient.config import CONSTANTS, AssessmentConfig, RequiredColumns
 from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
-
-# ---------------------------------------------------------------------------
-# Process-level lookup table cache
-# Lookup data (wwtw_lookup) is static once loaded. Caching it at module level
-# avoids a round-trip + full JSONB deserialisation per job.
-# Key: (table_name, version) → pd.DataFrame
-# ---------------------------------------------------------------------------
-_lookup_cache: dict[tuple[str, int], pd.DataFrame] = {}
-_lookup_cache_lock = threading.Lock()
 
 
 class NutrientAssessment:
@@ -179,37 +167,14 @@ class NutrientAssessment:
             )
 
     def _load_lookup(self, name: str) -> pd.DataFrame:
-        """Return lookup table data as a DataFrame, using the process-level cache.
+        """Return the active version of lookup table `name` as a DataFrame.
 
-        The cache is keyed by (name, version) so a new active version (from a
-        reload or a rollback) automatically causes a fresh load while the old
-        version remains available if needed. Lookup data is static once
-        written, so there is no TTL.
+        The repository caches it by (name, version), so a new active version
+        (from a reload or a rollback) loads afresh.
         """
         with self.repository.session() as session:
             version = get_active_version(session, "lookup_table")
-
-        cache_key = (name, version)
-        with _lookup_cache_lock:
-            if cache_key in _lookup_cache:
-                return _lookup_cache[cache_key]
-
-        stmt = (
-            select(LookupTable)
-            .where(LookupTable.name == name, LookupTable.version == version)
-            .limit(1)
-        )
-        rows = self.repository.execute_query(stmt, as_gdf=False)
-        if not rows:
-            msg = f"no lookup_table row for name={name!r} at version={version}"
-            raise ValueError(msg)
-        obj = rows[0]
-        df = pd.DataFrame(obj.data)
-
-        with _lookup_cache_lock:
-            _lookup_cache[cache_key] = df
-
-        return df
+        return self.repository.load_lookup_table(name, version)
 
     def _resolve_latest_version(self, model: type) -> int:
         """Return the latest version for a spatial layer table (batch-fetched)."""
