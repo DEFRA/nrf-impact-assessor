@@ -36,6 +36,7 @@ jobs:
         run: |
           uv sync --frozen
           uv run ruff check
+          uv run lint-imports
           uv run pytest
 
       - name: Set git hash

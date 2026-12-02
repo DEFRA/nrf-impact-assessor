@@ -77,6 +77,21 @@ uv run ruff check . --fix
 uv run ruff format .
 ```
 
+#### Package boundaries
+
+`app.core` is shared by every assessment, `app.nutrient` and `app.gcn` are the
+assessments, and the rest of `app` is the service around them. Core imports
+neither the assessments nor the service, the assessments import only core, and
+they never import each other. [import-linter](https://import-linter.readthedocs.io/)
+enforces this in CI with the contract in `pyproject.toml`:
+
+```bash
+uv run lint-imports
+```
+
+A new top-level package under `app` fails the check until it is added to a layer
+in that contract.
+
 #### Pre-commit Hooks
 
 This project uses [pre-commit](https://pre-commit.com/) to run linting and formatting checks automatically before each commit.
