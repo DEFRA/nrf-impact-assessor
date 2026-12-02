@@ -7,7 +7,7 @@ with greenspace coefficient adjustment and SuDS mitigation for larger sites.
 import numpy as np
 
 from app.calculators.suds import apply_suds_mitigation
-from app.config import GreenspaceConfig, SuDsConfig
+from app.nutrient.config import GreenspaceConfig, SuDsConfig
 
 
 def calculate_land_use_uplift(

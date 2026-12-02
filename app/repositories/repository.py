@@ -18,8 +18,8 @@ from sqlalchemy import Select, func, select, text
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session, sessionmaker
 
-from app.config import SpatialCacheConfig
 from app.core import timings
+from app.core.config import SpatialCacheConfig
 from app.core.models import Base, DataLoadHistory
 from app.core.sql import assert_safe_identifier, assert_safe_qualified
 

@@ -13,7 +13,7 @@ from geoalchemy2.functions import ST_GeomFromText, ST_Intersects, ST_SetSRID
 from shapely.ops import unary_union
 from sqlalchemy import select
 
-from app.config import DEFAULT_GCN_CONFIG, GcnConfig
+from app.gcn.config import DEFAULT_GCN_CONFIG, GcnConfig
 from app.gcn.models import GcnPonds, GcnRiskZones
 from app.repositories.repository import Repository
 from app.spatial.operations import (

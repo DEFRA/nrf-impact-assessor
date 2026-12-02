@@ -4,7 +4,7 @@ Calculates nutrient loads from residential wastewater based on water usage,
 occupancy rates, and treatment works permit concentrations.
 """
 
-from app.config import CONSTANTS
+from app.nutrient.config import CONSTANTS
 
 
 def calculate_wastewater_load(

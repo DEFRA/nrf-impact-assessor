@@ -12,7 +12,7 @@ from app.calculators import (
     calculate_land_use_uplift,
     calculate_wastewater_load,
 )
-from app.config import GreenspaceConfig, SuDsConfig
+from app.nutrient.config import GreenspaceConfig, SuDsConfig
 
 
 class TestLandUseCalculator:

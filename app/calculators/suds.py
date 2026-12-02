@@ -8,7 +8,7 @@ to the residential component only.
 
 import numpy as np
 
-from app.config import SuDsConfig
+from app.nutrient.config import SuDsConfig
 
 
 def apply_suds_mitigation(residential_coeff, dev_area_ha, suds_config: SuDsConfig):

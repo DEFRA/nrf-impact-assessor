@@ -8,7 +8,7 @@ from datetime import UTC, datetime
 
 import geopandas as gpd
 
-from app.config import DebugConfig
+from app.core.config import DebugConfig
 
 logger = logging.getLogger(__name__)
 

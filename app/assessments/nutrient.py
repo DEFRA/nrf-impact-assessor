@@ -19,9 +19,9 @@ from app.calculators import (
     calculate_land_use_uplift,
     calculate_wastewater_load,
 )
-from app.config import CONSTANTS, AssessmentConfig, DebugConfig, RequiredColumns
 from app.core import timings
 from app.core.active_version import get_active_version
+from app.core.config import DebugConfig
 from app.core.debug import save_debug_gdf
 from app.core.models import (
     LookupTable,
@@ -30,6 +30,7 @@ from app.core.models import (
     Subcatchments,
     WwtwCatchments,
 )
+from app.nutrient.config import CONSTANTS, AssessmentConfig, RequiredColumns
 from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
@@ -59,12 +60,23 @@ class NutrientAssessment:
         rlb_gdf: gpd.GeoDataFrame,
         metadata: dict,
         repository: Repository,
+        config: AssessmentConfig | None = None,
+        debug_config: DebugConfig | None = None,
     ):
+        """Set up a run.
+
+        `config` and `debug_config` default to values read from the
+        environment when the assessment is built, which is what the service
+        relies on. Pass them to run with other parameters, e.g. from a
+        notebook.
+        """
         self.rlb_gdf = rlb_gdf
         self.metadata = metadata
         self.repository = repository
-        self.config = AssessmentConfig()
-        self._debug_config = DebugConfig.from_env()
+        self.config = config if config is not None else AssessmentConfig()
+        self._debug_config = (
+            debug_config if debug_config is not None else DebugConfig.from_env()
+        )
         self._version_cache: dict[str, int] = {}
 
     def run(self) -> dict[str, pd.DataFrame]:

@@ -8,7 +8,9 @@ import pytest
 from shapely.geometry import Polygon
 
 from app.assessments.nutrient import NutrientAssessment
+from app.core.config import DebugConfig
 from app.core.models import LpaBoundaries, Subcatchments, WwtwCatchments
+from app.nutrient.config import AssessmentConfig
 
 
 @pytest.fixture
@@ -534,6 +536,44 @@ def test_calculate_wastewater_uses_edp_wide_rates(sample_rlb, mock_repository):
     assert result_df["daily_water_usage_L"].tolist() == pytest.approx(
         (result_df["dwellings"] * 2.11 * 110.0).tolist()
     )
+
+
+def test_injected_config_drives_the_run(sample_rlb, mock_repository):
+    """A config passed to the constructor is used instead of the environment."""
+    config = AssessmentConfig(occupancy_rate=3.0, water_usage_L_per_person_day=100.0)
+
+    assessment = NutrientAssessment(
+        sample_rlb, {"unique_ref": "20250115123456"}, mock_repository, config=config
+    )
+    result_df = assessment.run()["impact_summary"]
+
+    assert assessment.config is config
+    assert result_df["occupancy_rate"].tolist() == pytest.approx([3.0, 3.0])
+    assert result_df["water_usage_L_per_person_day"].tolist() == pytest.approx(
+        [100.0, 100.0]
+    )
+
+
+def test_config_defaults_to_the_environment(sample_rlb, mock_repository, monkeypatch):
+    """Without injected config, settings and debug output come from the environment."""
+    monkeypatch.setenv("IAT_OCCUPANCY_RATE", "2.5")
+    monkeypatch.setenv("DEBUG_OUTPUT", "true")
+
+    assessment = NutrientAssessment(sample_rlb, {"unique_ref": "x"}, mock_repository)
+
+    assert assessment.config.occupancy_rate == pytest.approx(2.5)
+    assert assessment._debug_config.enabled is True
+
+
+def test_injected_debug_config_is_used(sample_rlb, mock_repository, monkeypatch):
+    monkeypatch.setenv("DEBUG_OUTPUT", "true")
+    debug_config = DebugConfig(enabled=False)
+
+    assessment = NutrientAssessment(
+        sample_rlb, {"unique_ref": "x"}, mock_repository, debug_config=debug_config
+    )
+
+    assert assessment._debug_config is debug_config
 
 
 def test_calculate_totals_applies_buffer(sample_rlb, mock_repository):

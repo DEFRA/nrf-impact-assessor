@@ -12,7 +12,7 @@ from app.assessments.gcn import (
     _calculate_habitat_impact,
     _calculate_pond_frequency,
 )
-from app.config import GcnConfig
+from app.gcn.config import GcnConfig
 from app.gcn.models import GcnPonds, GcnRiskZones
 
 
