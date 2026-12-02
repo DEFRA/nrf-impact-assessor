@@ -228,7 +228,7 @@ class DataActiveVersion(Base):
     """Points at the version of each reference table that reads should use.
 
     Reads fall back to MAX(version) when no row exists here (see
-    app/data_sync/active_version.py), so this table only needs a row once a
+    app/core/active_version.py), so this table only needs a row once a
     reload or rollback has actually run.
     """
 

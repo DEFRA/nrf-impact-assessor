@@ -1,12 +1,11 @@
+"""Moving the active-version pointer: set_active_version and rollback_table."""
+
 import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.data_sync.active_version import (
-    get_active_version,
-    rollback_table,
-    set_active_version,
-)
+from app.core.active_version import get_active_version
+from app.data_sync.active_version import rollback_table, set_active_version
 
 pytestmark = pytest.mark.integration
 
@@ -30,13 +29,6 @@ def _insert_nn_version(session: Session, version: int) -> None:
         {"v": version},
     )
     session.commit()
-
-
-def test_get_active_version_falls_back_to_max_when_no_pointer_row(test_engine):
-    with Session(bind=test_engine) as session:
-        _insert_nn_version(session, 1)
-        _insert_nn_version(session, 2)
-        assert get_active_version(session, "nn_catchments") == 2
 
 
 def test_set_active_version_upserts(test_engine):

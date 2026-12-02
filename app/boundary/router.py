@@ -41,8 +41,8 @@ from app.boundary.catchments import (
 from app.boundary.loading import WGS84, BoundaryRejectedError, load_boundary
 from app.boundary.validation import validate_coordinate_range
 from app.config import ApiServerConfig
+from app.core.active_version import get_active_version
 from app.core.models import EdpBoundaryLayer, EdpExcludedAreas
-from app.data_sync.active_version import get_active_version
 from app.repositories.engine import get_shared_repository
 from app.repositories.repository import Repository
 

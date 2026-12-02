@@ -15,6 +15,7 @@ from sqlalchemy.orm import Session
 
 from app.aws.s3 import S3Client, S3ObjectError
 from app.config import AWSConfig, DatabaseSettings, DataSyncConfig
+from app.core.active_version import get_active_version
 from app.core.models import (
     CoefficientLayer,
     DataLoadHistory,
@@ -27,7 +28,6 @@ from app.core.models import (
     Subcatchments,
     WwtwCatchments,
 )
-from app.data_sync.active_version import get_active_version
 from app.data_sync.manifest import Manifest, TableEntry
 from app.data_sync.qc import parse_qc_failures
 from app.data_sync.qc_rules import load_qc_rules

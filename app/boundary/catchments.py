@@ -15,8 +15,8 @@ from geoalchemy2.functions import (
 )
 from sqlalchemy import func, select
 
+from app.core.active_version import get_active_version
 from app.core.models import NnCatchments
-from app.data_sync.active_version import get_active_version
 from app.repositories.repository import Repository
 
 

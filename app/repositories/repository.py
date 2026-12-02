@@ -21,6 +21,7 @@ from sqlalchemy.orm import Session, sessionmaker
 from app.config import SpatialCacheConfig
 from app.core import timings
 from app.core.models import Base, DataLoadHistory
+from app.core.sql import assert_safe_identifier, assert_safe_qualified
 
 _cache_cfg = SpatialCacheConfig()
 _land_use_cache: TTLCache = TTLCache(
@@ -56,29 +57,6 @@ def _coerce_param(value: Any) -> Any:
     uses UPPERCASE names (e.g. 'WWTW_CATCHMENTS'), matching .name.
     """
     return value.name if isinstance(value, PyEnum) else value
-
-
-_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_SAFE_QUALIFIED_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$")
-
-
-def _assert_safe_identifier(value: str, label: str) -> None:
-    """Raise ValueError if value is not a safe SQL identifier.
-
-    Prevents SQL injection via caller-supplied field names interpolated
-    into text() queries. Allows only alphanumeric characters and underscores,
-    starting with a letter or underscore.
-    """
-    if not _SAFE_IDENTIFIER_RE.fullmatch(value):
-        msg = f"Unsafe SQL identifier for {label!r}: {value!r}. Only letters, digits, and underscores are permitted."
-        raise ValueError(msg)
-
-
-def _assert_safe_qualified(value: str, label: str) -> None:
-    """Raise ValueError if value is not a safe schema.table qualified name."""
-    if not _SAFE_QUALIFIED_RE.fullmatch(value):
-        msg = f"Unsafe qualified table name for {label!r}: {value!r}. Expected format: schema.table with only safe identifier characters."
-        raise ValueError(msg)
 
 
 def _sa_params(compiled_sql: str, params: dict, prefix: str = "") -> tuple[str, dict]:
@@ -239,8 +217,8 @@ class Repository:
 
             sql_params = {**filter_params, **attr_params}
 
-            _assert_safe_identifier(output_field, "output_field")
-            _assert_safe_qualified(qualified, "qualified")
+            assert_safe_identifier(output_field, "output_field")
+            assert_safe_qualified(qualified, "qualified")
 
             filter_str = filter_str.replace(f"{qualified}.", "t.")
             attr_str = attr_str.replace(f"{qualified}.", "t.")
@@ -352,8 +330,8 @@ class Repository:
                     str(compiled_attr), compiled_attr.params, prefix
                 )
 
-                _assert_safe_identifier(output_field, "output_field")
-                _assert_safe_qualified(qualified, "qualified")
+                assert_safe_identifier(output_field, "output_field")
+                assert_safe_qualified(qualified, "qualified")
 
                 filter_str = filter_str.replace(f"{qualified}.", "t.")
                 attr_str = attr_str.replace(f"{qualified}.", "t.")

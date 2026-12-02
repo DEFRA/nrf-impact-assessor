@@ -16,7 +16,7 @@ from fastapi.responses import Response
 from sqlalchemy import text
 
 from app.config import TileServerConfig
-from app.data_sync.active_version import get_active_version
+from app.core.active_version import get_active_version
 from app.repositories.engine import get_shared_repository
 from app.repositories.repository import Repository
 

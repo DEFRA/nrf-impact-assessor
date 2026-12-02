@@ -21,6 +21,7 @@ from app.calculators import (
 )
 from app.config import CONSTANTS, AssessmentConfig, DebugConfig, RequiredColumns
 from app.core import timings
+from app.core.active_version import get_active_version
 from app.core.debug import save_debug_gdf
 from app.core.models import (
     LookupTable,
@@ -29,7 +30,6 @@ from app.core.models import (
     Subcatchments,
     WwtwCatchments,
 )
-from app.data_sync.active_version import get_active_version
 from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
@@ -149,7 +149,7 @@ class NutrientAssessment:
     def _resolve_versions(self) -> None:
         """Fetch all required layer versions and populate the cache.
 
-        Reads the active-version pointer (app/data_sync/active_version.py) so
+        Reads the active-version pointer (app/core/active_version.py) so
         a rollback (DM-4) changes what an assessment reads without needing a
         new reload. Falls back to MAX(version) per table when no pointer row
         exists yet.
