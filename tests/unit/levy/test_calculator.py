@@ -10,7 +10,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.calculators.levy import (
+from app.levy.calculator import (
     MAX_LEVY_UNITS,
     LevyAmountTooLargeError,
     LevyCalculation,

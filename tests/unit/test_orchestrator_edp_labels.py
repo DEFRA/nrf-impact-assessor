@@ -9,7 +9,7 @@ from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.calculators.levy import LevyCalculation
+from app.levy.calculator import LevyCalculation
 from app.models.domain import (
     CatchmentImpact,
     Development,

@@ -3,8 +3,8 @@
 import logging
 from datetime import datetime
 
-from app.calculators.levy import LevyCalculation
 from app.clients.bands import get_band
+from app.levy.calculator import LevyCalculation
 from app.levy.wire import LevyWire
 from app.models.domain import ImpactAssessmentResult
 from app.models.job import IntersectingEdp

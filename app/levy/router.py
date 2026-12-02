@@ -16,7 +16,7 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
-from app.calculators.levy import (
+from app.levy.calculator import (
     MAX_LEVY_AMOUNT,
     MAX_LEVY_UNITS,
     LevyAmountTooLargeError,

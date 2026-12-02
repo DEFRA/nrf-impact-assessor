@@ -5,7 +5,7 @@ from datetime import datetime
 
 from sqlalchemy.orm import Session
 
-from app.calculators.levy import LevyCalculation, calculate_levy
+from app.levy.calculator import LevyCalculation, calculate_levy
 from app.repositories.levy import get_levy_pricing_rows
 
 

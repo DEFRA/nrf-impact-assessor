@@ -35,12 +35,12 @@ from shapely.geometry import mapping
 from sqlalchemy import func, select, text
 
 from app.assess._geometry import inject_job_fields
-from app.calculators.levy import LEVY_CALCULATOR_VERSION, LevyCalculation
 from app.clients.backend_client import BackendClient
 from app.clients.payload_mapper import build_quote_patch_payload
 from app.common.tracing import ctx_trace_id
 from app.config import AWSConfig, BackendConfig
 from app.data_sync.service import REFERENCE_TABLES
+from app.levy.calculator import LEVY_CALCULATOR_VERSION, LevyCalculation
 from app.models.domain import (
     CatchmentImpact,
     Development,
