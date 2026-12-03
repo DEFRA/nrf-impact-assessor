@@ -7,7 +7,7 @@ from sqlalchemy import engine_from_config, pool
 from alembic import context
 
 from app.config import DatabaseSettings
-from app.models.db import Base
+from app.models.metadata import target_metadata
 
 config = context.config
 
@@ -16,8 +16,6 @@ config.set_main_option("sqlalchemy.url", db_settings.connection_url.replace("%",
 
 if config.config_file_name is not None:
     fileConfig(config.config_file_name)
-
-target_metadata = Base.metadata
 
 
 def run_migrations_offline() -> None:

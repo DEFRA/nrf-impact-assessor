@@ -21,7 +21,7 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 from app.runner.runner import run_assessment
 from tests.regression.conftest import INTERNAL_TO_BASELINE_COLUMNS
 
@@ -114,6 +114,7 @@ def test_regression_single_site_assessment(
 
 
 @pytest.mark.regression
+@pytest.mark.full_data
 def test_regression_full_broads_wensum_assessment(
     production_repository: Repository,
     test_data_dir: Path,

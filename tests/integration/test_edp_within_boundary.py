@@ -12,7 +12,7 @@ import pytest
 from shapely.geometry import Polygon, box
 
 from app.boundary.router import _is_within_edp
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 from .conftest import insert_edp_boundary, set_active_version
 

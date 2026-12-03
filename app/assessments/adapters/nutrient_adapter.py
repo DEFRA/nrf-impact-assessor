@@ -6,7 +6,6 @@ typed Pydantic domain models for persistence and API output.
 
 import pandas as pd
 
-from app.config import RequiredColumns
 from app.models.domain import (
     CatchmentImpact,
     DataProvenance,
@@ -17,6 +16,7 @@ from app.models.domain import (
     SpatialAssignment,
     WastewaterImpact,
 )
+from app.nutrient.config import RequiredColumns
 
 
 def to_domain_models(

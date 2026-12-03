@@ -14,7 +14,7 @@ import logging
 
 from sqlalchemy import func, select
 
-from app.models.db import (
+from app.core.models import (
     CoefficientLayer,
     LookupTable,
     LpaBoundaries,
@@ -22,7 +22,7 @@ from app.models.db import (
     Subcatchments,
     WwtwCatchments,
 )
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 logger = logging.getLogger(__name__)
 

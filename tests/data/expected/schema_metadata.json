@@ -1,0 +1,1688 @@
+{
+  "public.audit_model_results": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "nrl_reference",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "assessment_type",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "model_version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "model_output",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "error_details",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "audit_model_results.nrl_reference"
+        ],
+        "name": "ix_public_audit_model_results_nrl_reference",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.base_prices": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": "IDENTITY",
+        "type": "INTEGER"
+      },
+      {
+        "name": "base_price",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "NUMERIC(10, 2)"
+      },
+      {
+        "name": "edp_id",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "effective_from",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "comment",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "staff_id",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(36)"
+      },
+      {
+        "name": "staff_full_name",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "staff_email",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(254)"
+      },
+      {
+        "name": "requestor",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "jira_ticket",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(20)"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "edp_id"
+        ],
+        "kind": "foreign_key",
+        "name": "fk_base_prices_edp",
+        "ondelete": null,
+        "references": [
+          "public.edps.id"
+        ]
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      },
+      {
+        "kind": "check",
+        "name": "ck_base_prices_base_price",
+        "sql": "base_price > 0 AND base_price <> 'NaN'"
+      },
+      {
+        "kind": "check",
+        "name": "ck_base_prices_comment_not_blank",
+        "sql": "comment ~ '\\S'"
+      },
+      {
+        "kind": "check",
+        "name": "ck_base_prices_jira_ticket_format",
+        "sql": "jira_ticket ~ '^NRF2-[0-9]+$'"
+      },
+      {
+        "kind": "check",
+        "name": "ck_base_prices_requestor_not_blank",
+        "sql": "requestor ~ '\\S'"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "base_prices.edp_id",
+          "base_prices.effective_from"
+        ],
+        "name": "ix_public_base_prices_edp_id_effective_from",
+        "unique": true,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.coefficient_layer": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(MULTIPOLYGON,27700)"
+      },
+      {
+        "name": "crome_id",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "lu_curr_n_coeff",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "FLOAT"
+      },
+      {
+        "name": "lu_curr_p_coeff",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "FLOAT"
+      },
+      {
+        "name": "n_resi_coeff",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "FLOAT"
+      },
+      {
+        "name": "p_resi_coeff",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "FLOAT"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "coefficient_layer.crome_id"
+        ],
+        "name": "ix_public_coefficient_layer_crome_id",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "coefficient_layer.geometry"
+        ],
+        "name": "idx_coefficient_layer_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "coefficient_layer.version"
+        ],
+        "name": "ix_public_coefficient_layer_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.data_active_version": {
+    "columns": [
+      {
+        "name": "table_name",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "active_version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "updated_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "table_name"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": []
+  },
+  "public.data_load_history": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "run_id",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "table_name",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "s3_key",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "etag",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "data_version",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "row_version",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "status_detail",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "loaded_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      },
+      {
+        "columns": [
+          "run_id"
+        ],
+        "kind": "foreign_key",
+        "name": null,
+        "ondelete": null,
+        "references": [
+          "public.data_sync_run.id"
+        ]
+      }
+    ],
+    "indexes": []
+  },
+  "public.data_rollback_event": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "table_name",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "from_version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "to_version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "rolled_back_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": []
+  },
+  "public.data_sync_run": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "status",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "data_version",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "forced",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "BOOLEAN"
+      },
+      {
+        "name": "started_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "finished_at",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "error",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "data_sync_run.status"
+        ],
+        "name": "uq_data_sync_run_single_running",
+        "unique": true,
+        "using": false,
+        "where": "status = 'running'"
+      }
+    ]
+  },
+  "public.edp_boundary_layer": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "edp_boundary_layer.geometry"
+        ],
+        "name": "idx_edp_boundary_layer_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "edp_boundary_layer.name"
+        ],
+        "name": "ix_public_edp_boundary_layer_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "edp_boundary_layer.version"
+        ],
+        "name": "ix_public_edp_boundary_layer_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.edp_edges": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "edp_edges.geometry"
+        ],
+        "name": "idx_edp_edges_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "edp_edges.name"
+        ],
+        "name": "ix_public_edp_edges_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "edp_edges.version"
+        ],
+        "name": "ix_public_edp_edges_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.edp_excluded_areas": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "edp_excluded_areas.geometry"
+        ],
+        "name": "idx_edp_excluded_areas_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "edp_excluded_areas.name"
+        ],
+        "name": "ix_public_edp_excluded_areas_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "edp_excluded_areas.version"
+        ],
+        "name": "ix_public_edp_excluded_areas_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.edps": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "name",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "start_date",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "DATE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": []
+  },
+  "public.gcn_ponds": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "gcn_ponds.geometry"
+        ],
+        "name": "idx_gcn_ponds_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "gcn_ponds.name"
+        ],
+        "name": "ix_public_gcn_ponds_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "gcn_ponds.version"
+        ],
+        "name": "ix_public_gcn_ponds_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.gcn_risk_zones": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "gcn_risk_zones.geometry"
+        ],
+        "name": "idx_gcn_risk_zones_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "gcn_risk_zones.name"
+        ],
+        "name": "ix_public_gcn_risk_zones_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "gcn_risk_zones.version"
+        ],
+        "name": "ix_public_gcn_risk_zones_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.levy_inflation_index": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "charging_year",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "cil_index",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "NUMERIC(10, 4)"
+      },
+      {
+        "name": "index_factor",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "NUMERIC(10, 4)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      },
+      {
+        "name": "comment",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "staff_id",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(36)"
+      },
+      {
+        "name": "staff_full_name",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "staff_email",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(254)"
+      },
+      {
+        "name": "requestor",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "jira_ticket",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(20)"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "charging_year"
+        ],
+        "kind": "unique",
+        "name": "uq_levy_inflation_index_year"
+      },
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      },
+      {
+        "kind": "check",
+        "name": "ck_levy_inflation_index_cil_index",
+        "sql": "cil_index > 0 AND cil_index <> 'NaN'"
+      },
+      {
+        "kind": "check",
+        "name": "ck_levy_inflation_index_comment_not_blank",
+        "sql": "comment ~ '\\S'"
+      },
+      {
+        "kind": "check",
+        "name": "ck_levy_inflation_index_jira_ticket_format",
+        "sql": "jira_ticket ~ '^NRF2-[0-9]+$'"
+      },
+      {
+        "kind": "check",
+        "name": "ck_levy_inflation_index_requestor_not_blank",
+        "sql": "requestor ~ '\\S'"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "levy_inflation_index.charging_year"
+        ],
+        "name": "ix_public_levy_inflation_index_charging_year",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.levy_inflation_index_history": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "inflation_index_id",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "charging_year",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "cil_index",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "NUMERIC(10, 4)"
+      },
+      {
+        "name": "index_factor",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "NUMERIC(10, 4)"
+      },
+      {
+        "name": "comment",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(500)"
+      },
+      {
+        "name": "staff_id",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(36)"
+      },
+      {
+        "name": "staff_full_name",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "staff_email",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(254)"
+      },
+      {
+        "name": "requestor",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(255)"
+      },
+      {
+        "name": "jira_ticket",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR(20)"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      },
+      {
+        "kind": "check",
+        "name": "ck_levy_inflation_index_history_comment_not_blank",
+        "sql": "comment ~ '\\S'"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "levy_inflation_index_history.inflation_index_id"
+        ],
+        "name": "ix_public_levy_inflation_index_history_inflation_index_id",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.lookup_table": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "name",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "data",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "schema",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "description",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "source",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "license",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      },
+      {
+        "columns": [
+          "name",
+          "version"
+        ],
+        "kind": "unique",
+        "name": "uq_lookup_name_version"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "lookup_table.name"
+        ],
+        "name": "ix_public_lookup_table_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "lookup_table.version"
+        ],
+        "name": "ix_public_lookup_table_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.lpa_boundaries": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "lpa_boundaries.geometry"
+        ],
+        "name": "idx_lpa_boundaries_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "lpa_boundaries.name"
+        ],
+        "name": "ix_public_lpa_boundaries_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "lpa_boundaries.version"
+        ],
+        "name": "ix_public_lpa_boundaries_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.nn_catchments": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "nn_catchments.geometry"
+        ],
+        "name": "idx_nn_catchments_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "nn_catchments.name"
+        ],
+        "name": "ix_public_nn_catchments_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "nn_catchments.version"
+        ],
+        "name": "ix_public_nn_catchments_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.subcatchments": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "subcatchments.geometry"
+        ],
+        "name": "idx_subcatchments_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "subcatchments.name"
+        ],
+        "name": "ix_public_subcatchments_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "subcatchments.version"
+        ],
+        "name": "ix_public_subcatchments_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  },
+  "public.wwtw_catchments": {
+    "columns": [
+      {
+        "name": "id",
+        "nullable": false,
+        "primary_key": true,
+        "server_default": null,
+        "type": "UUID"
+      },
+      {
+        "name": "version",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
+      },
+      {
+        "name": "geometry",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "geometry(GEOMETRY,27700)"
+      },
+      {
+        "name": "name",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "VARCHAR"
+      },
+      {
+        "name": "attributes",
+        "nullable": true,
+        "primary_key": false,
+        "server_default": null,
+        "type": "JSONB"
+      },
+      {
+        "name": "created_at",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": "now()",
+        "type": "TIMESTAMP WITH TIME ZONE"
+      }
+    ],
+    "constraints": [
+      {
+        "columns": [
+          "id"
+        ],
+        "kind": "primary_key"
+      }
+    ],
+    "indexes": [
+      {
+        "columns": [
+          "wwtw_catchments.geometry"
+        ],
+        "name": "idx_wwtw_catchments_geometry",
+        "unique": false,
+        "using": "gist",
+        "where": null
+      },
+      {
+        "columns": [
+          "wwtw_catchments.name"
+        ],
+        "name": "ix_public_wwtw_catchments_name",
+        "unique": false,
+        "using": false,
+        "where": null
+      },
+      {
+        "columns": [
+          "wwtw_catchments.version"
+        ],
+        "name": "ix_public_wwtw_catchments_version",
+        "unique": false,
+        "using": false,
+        "where": null
+      }
+    ]
+  }
+}

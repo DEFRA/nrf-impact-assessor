@@ -1,4 +1,5 @@
-from app.models.db import Base, DataActiveVersion, DataRollbackEvent
+from app.core.models import Base, DataActiveVersion
+from app.models.db import DataRollbackEvent
 
 
 def test_data_active_version_table_name():

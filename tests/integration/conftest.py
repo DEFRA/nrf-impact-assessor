@@ -15,7 +15,7 @@ from shapely.geometry import MultiPolygon, Polygon
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"
@@ -226,7 +226,7 @@ def sample_lookup_data(repository: Repository) -> dict:
     """
     from sqlalchemy import insert
 
-    from app.models.db import LookupTable
+    from app.core.models import LookupTable
 
     lookup_data = {
         "id": uuid4(),

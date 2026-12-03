@@ -1,0 +1,502 @@
+"""Nutrient impact assessment.
+
+This module implements the nutrient impact assessment following the simplified
+pluggable architecture. It owns all nutrient domain logic while the platform
+provides data access through the repository.
+"""
+
+import logging
+import time
+
+import geopandas as gpd
+import numpy as np
+import pandas as pd
+
+from app.core import timings
+from app.core.active_version import get_active_version
+from app.core.config import DebugConfig
+from app.core.debug import save_debug_gdf
+from app.core.models import (
+    LpaBoundaries,
+    NnCatchments,
+    Subcatchments,
+    WwtwCatchments,
+)
+from app.core.repository import Repository
+from app.nutrient.calculators import (
+    apply_buffer,
+    calculate_land_use_uplift,
+    calculate_wastewater_load,
+)
+from app.nutrient.config import CONSTANTS, AssessmentConfig, RequiredColumns
+
+logger = logging.getLogger(__name__)
+
+
+class NutrientAssessment:
+    """Nutrient impact assessment.
+
+    This assessment evaluates nutrient impacts from proposed developments by:
+    - Calculating land use change impacts within nutrient neutrality catchments
+    - Calculating wastewater treatment impacts
+    - Applying SuDS mitigation and precautionary buffers
+    - Supporting both nitrogen and phosphorus nutrient pathways
+    """
+
+    def __init__(
+        self,
+        rlb_gdf: gpd.GeoDataFrame,
+        metadata: dict,
+        repository: Repository,
+        config: AssessmentConfig | None = None,
+        debug_config: DebugConfig | None = None,
+    ):
+        """Set up a run.
+
+        `config` and `debug_config` default to values read from the
+        environment when the assessment is built, which is what the service
+        relies on. Pass them to run with other parameters, e.g. from a
+        notebook.
+        """
+        self.rlb_gdf = rlb_gdf
+        self.metadata = metadata
+        self.repository = repository
+        self.config = config if config is not None else AssessmentConfig()
+        self._debug_config = (
+            debug_config if debug_config is not None else DebugConfig.from_env()
+        )
+        self._version_cache: dict[str, int] = {}
+
+    def run(self) -> dict[str, pd.DataFrame]:
+        """Run nutrient impact assessment."""
+        with timings.collect() as run_timings:
+            with timings.phase("validate"):
+                rlb_gdf = self._validate_and_prepare_input(self.rlb_gdf)
+
+            with timings.phase("spatial"):
+                rlb_gdf = self._assign_spatial_features(rlb_gdf)
+
+            with timings.phase("land_use"):
+                rlb_gdf = self._calculate_land_use_impacts(rlb_gdf)
+
+            with timings.phase("wastewater"):
+                rlb_gdf = self._calculate_wastewater_impacts(rlb_gdf)
+
+            with timings.phase("totals"):
+                rlb_gdf = self._calculate_totals(rlb_gdf)
+
+            with timings.phase("filter_out_of_scope"):
+                rlb_gdf = self._filter_out_of_scope(rlb_gdf)
+
+            save_debug_gdf(
+                rlb_gdf, "99_final_rlb", self.metadata["unique_ref"], self._debug_config
+            )
+
+        logger.info(
+            "Job %s nutrient assessment complete in %.3fs | %s",
+            self.metadata["unique_ref"],
+            run_timings.total_seconds,
+            run_timings.summary(),
+        )
+
+        return {"impact_summary": rlb_gdf.drop(columns=["geometry"])}
+
+    def _validate_and_prepare_input(
+        self, rlb_gdf: gpd.GeoDataFrame
+    ) -> gpd.GeoDataFrame:
+        """Validate and prepare input GeoDataFrame."""
+        rlb_gdf = rlb_gdf.copy()
+
+        input_column_map = {
+            "Name": "name",
+            "Dwel_Cat": "dwelling_category",
+            "Source": "source",
+            "Dwellings": "dwellings",
+            "Shape_Area": "shape_area",
+        }
+        columns_to_rename = {
+            k: v
+            for k, v in input_column_map.items()
+            if k in rlb_gdf.columns and v not in rlb_gdf.columns
+        }
+        if columns_to_rename:
+            rlb_gdf = rlb_gdf.rename(columns=columns_to_rename)
+
+        expected_cols = RequiredColumns.all()
+        missing_cols = [col for col in expected_cols if col not in rlb_gdf.columns]
+        if missing_cols:
+            msg = (
+                f"Required columns missing from input: {missing_cols}. "
+                f"Expected columns: {expected_cols}"
+            )
+            raise ValueError(msg)
+
+        if rlb_gdf.crs != CONSTANTS.CRS_BRITISH_NATIONAL_GRID:
+            rlb_gdf = rlb_gdf.to_crs(CONSTANTS.CRS_BRITISH_NATIONAL_GRID)
+
+        rlb_gdf[RequiredColumns.SHAPE_AREA] = rlb_gdf.geometry.area
+
+        rlb_gdf = gpd.GeoDataFrame(rlb_gdf[expected_cols])
+
+        rlb_gdf["rlb_id"] = range(1, len(rlb_gdf) + 1)
+
+        rlb_gdf["dev_area_ha"] = (
+            rlb_gdf[RequiredColumns.SHAPE_AREA] / CONSTANTS.SQUARE_METRES_PER_HECTARE
+        ).round(2)
+
+        return rlb_gdf
+
+    def _resolve_versions(self) -> None:
+        """Fetch all required layer versions and populate the cache.
+
+        Reads the active-version pointer (app/core/active_version.py) so
+        a rollback (DM-4) changes what an assessment reads without needing a
+        new reload. Falls back to MAX(version) per table when no pointer row
+        exists yet.
+        """
+        if self._version_cache:
+            return  # already populated for this instance
+
+        with self.repository.session() as session:
+            for model in (WwtwCatchments, LpaBoundaries, NnCatchments, Subcatchments):
+                self._version_cache[model.__tablename__] = get_active_version(
+                    session, model.__tablename__
+                )
+            self._version_cache["coefficient_layer"] = get_active_version(
+                session, "coefficient_layer"
+            )
+
+    def _load_lookup(self, name: str) -> pd.DataFrame:
+        """Return the active version of lookup table `name` as a DataFrame.
+
+        The repository caches it by (name, version), so a new active version
+        (from a reload or a rollback) loads afresh.
+        """
+        with self.repository.session() as session:
+            version = get_active_version(session, "lookup_table")
+        return self.repository.load_lookup_table(name, version)
+
+    def _resolve_latest_version(self, model: type) -> int:
+        """Return the latest version for a spatial layer table (batch-fetched)."""
+        self._resolve_versions()
+        return self._version_cache.get(model.__tablename__, 1)
+
+    def _resolve_latest_coeff_version(self) -> int:
+        """Return the latest coefficient layer version (batch-fetched)."""
+        self._resolve_versions()
+        return self._version_cache.get("coefficient_layer", 1)
+
+    def _assign_spatial_features(self, rlb_gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+        """Assign spatial features via batched majority overlap."""
+        wwtw_ver = self._resolve_latest_version(WwtwCatchments)
+        lpa_ver = self._resolve_latest_version(LpaBoundaries)
+        sub_ver = self._resolve_latest_version(Subcatchments)
+
+        batch_results = self.repository.batch_majority_overlap_postgis(
+            input_gdf=rlb_gdf,
+            input_id_col="rlb_id",
+            assignments=[
+                {
+                    "overlay_table": WwtwCatchments,
+                    "overlay_filter": WwtwCatchments.version == wwtw_ver,
+                    "overlay_attr_col": WwtwCatchments.attributes["WwTw_ID"].astext,
+                    "output_field": "majority_wwtw_id",
+                    "default_value": self.config.fallback_wwtw_id,
+                },
+                {
+                    "overlay_table": LpaBoundaries,
+                    "overlay_filter": LpaBoundaries.version == lpa_ver,
+                    "overlay_attr_col": LpaBoundaries.attributes["NAME"].astext,
+                    "output_field": "majority_name",
+                    "default_value": "UNKNOWN",
+                },
+                {
+                    "overlay_table": Subcatchments,
+                    "overlay_filter": Subcatchments.version == sub_ver,
+                    "overlay_attr_col": Subcatchments.attributes["OPCAT_NAME"].astext,
+                    "output_field": "majority_opcat_name",
+                    "default_value": None,
+                },
+            ],
+        )
+
+        rlb_gdf = rlb_gdf.merge(
+            batch_results["majority_wwtw_id"],
+            on="rlb_id",
+            how="left",
+            validate="one_to_one",
+        )
+        rlb_gdf["majority_wwtw_id"] = (
+            pd.to_numeric(rlb_gdf["majority_wwtw_id"], errors="coerce")
+            .fillna(self.config.fallback_wwtw_id)
+            .astype(int)
+        )
+        save_debug_gdf(
+            rlb_gdf,
+            "04_after_wwtw_assignment",
+            self.metadata["unique_ref"],
+            self._debug_config,
+        )
+
+        rlb_gdf = rlb_gdf.merge(
+            batch_results["majority_name"],
+            on="rlb_id",
+            how="left",
+            validate="one_to_one",
+        )
+        save_debug_gdf(
+            rlb_gdf,
+            "05_after_lpa_assignment",
+            self.metadata["unique_ref"],
+            self._debug_config,
+        )
+
+        rlb_gdf = rlb_gdf.merge(
+            batch_results["majority_opcat_name"],
+            on="rlb_id",
+            how="left",
+            validate="one_to_one",
+        )
+        save_debug_gdf(
+            rlb_gdf,
+            "06_after_subcatchment_assignment",
+            self.metadata["unique_ref"],
+            self._debug_config,
+        )
+
+        return rlb_gdf
+
+    def _calculate_land_use_impacts(
+        self, rlb_gdf: gpd.GeoDataFrame
+    ) -> gpd.GeoDataFrame:
+        """Calculate land use change nutrient impacts."""
+        nn_version = self._resolve_latest_version(NnCatchments)
+        coeff_version = self._resolve_latest_coeff_version()
+
+        land_use_intersections = self.repository.land_use_intersection_postgis(
+            input_gdf=rlb_gdf,
+            coeff_version=coeff_version,
+            nn_version=nn_version,
+        )
+        timings.note("intersection_rows", len(land_use_intersections))
+
+        if len(land_use_intersections) == 0:
+            logger.info("No 3-way intersections found - no land use impacts")
+            rlb_gdf["area_in_nn_catchment_ha"] = np.nan
+            rlb_gdf["n_lu_uplift"] = np.nan
+            rlb_gdf["p_lu_uplift"] = np.nan
+            rlb_gdf["nn_catchment"] = None
+            rlb_gdf["nn_catchment_entries"] = None
+            rlb_gdf["n_lu_post_suds"] = 0.0
+            rlb_gdf["p_lu_post_suds"] = 0.0
+            return rlb_gdf
+
+        land_use_intersections["n_resi_coeff"] = pd.to_numeric(
+            land_use_intersections["n_resi_coeff"], errors="coerce"
+        )
+        land_use_intersections["lu_curr_n_coeff"] = pd.to_numeric(
+            land_use_intersections["lu_curr_n_coeff"], errors="coerce"
+        )
+        land_use_intersections["p_resi_coeff"] = pd.to_numeric(
+            land_use_intersections["p_resi_coeff"], errors="coerce"
+        )
+        land_use_intersections["lu_curr_p_coeff"] = pd.to_numeric(
+            land_use_intersections["lu_curr_p_coeff"], errors="coerce"
+        )
+
+        land_use_intersections = land_use_intersections.merge(
+            rlb_gdf[["rlb_id", "dev_area_ha", "dwellings"]], on="rlb_id", how="left"
+        )
+
+        n_uplift, p_uplift, n_post_suds, p_post_suds = calculate_land_use_uplift(
+            area_hectares=land_use_intersections["area_in_nn_catchment_ha"],
+            dev_area_ha=land_use_intersections["dev_area_ha"],
+            current_nitrogen_coeff=land_use_intersections["lu_curr_n_coeff"],
+            residential_nitrogen_coeff=land_use_intersections["n_resi_coeff"],
+            current_phosphorus_coeff=land_use_intersections["lu_curr_p_coeff"],
+            residential_phosphorus_coeff=land_use_intersections["p_resi_coeff"],
+            greenspace_config=self.config.greenspace,
+            suds_config=self.config.suds,
+        )
+        land_use_intersections["n_lu_uplift"] = n_uplift
+        land_use_intersections["p_lu_uplift"] = p_uplift
+        land_use_intersections["n_lu_post_suds"] = n_post_suds
+        land_use_intersections["p_lu_post_suds"] = p_post_suds
+
+        land_use_intersections["_nn_entry"] = [
+            (s, n) if pd.notna(s) and pd.notna(n) else None
+            for s, n in zip(
+                land_use_intersections["oid"],
+                land_use_intersections["n2k_site_n"],
+                strict=True,
+            )
+        ]
+        uplift_sum = (
+            land_use_intersections.groupby("rlb_id")
+            .agg(
+                {
+                    "area_in_nn_catchment_ha": "sum",
+                    "n_lu_uplift": "sum",
+                    "p_lu_uplift": "sum",
+                    "n_lu_post_suds": "sum",
+                    "p_lu_post_suds": "sum",
+                    "n2k_site_n": lambda x: "; ".join(sorted(set(x.dropna()))),
+                    "_nn_entry": lambda x: (
+                        sorted({e for e in x if e is not None}) or None
+                    ),
+                }
+            )
+            .reset_index()
+            .rename(
+                columns={
+                    "n2k_site_n": "nn_catchment",
+                    "_nn_entry": "nn_catchment_entries",
+                }
+            )
+        )
+
+        return rlb_gdf.merge(uplift_sum, on="rlb_id", how="left", validate="one_to_one")
+
+    def _calculate_wastewater_impacts(
+        self, rlb_gdf: gpd.GeoDataFrame
+    ) -> gpd.GeoDataFrame:
+        """Calculate wastewater treatment nutrient impacts."""
+        dupes = rlb_gdf.columns[rlb_gdf.columns.duplicated()].tolist()
+        if dupes:
+            logger.warning(f"Dropping duplicate columns from rlb_gdf: {dupes}")
+            rlb_gdf = rlb_gdf.loc[:, ~rlb_gdf.columns.duplicated()]
+
+        # Rates are set EDP-wide rather than per catchment
+        rlb_gdf["occupancy_rate"] = self.config.occupancy_rate
+        rlb_gdf["water_usage_L_per_person_day"] = (
+            self.config.water_usage_L_per_person_day
+        )
+        rlb_gdf["daily_water_usage_L"] = rlb_gdf["dwellings"] * (
+            rlb_gdf["occupancy_rate"] * rlb_gdf["water_usage_L_per_person_day"]
+        )
+
+        t0 = time.perf_counter()
+        wwtw_lookup = self._load_lookup("wwtw_lookup")
+
+        wwtw_lookup_cols = [
+            "wwtw_code",
+            "wwtw_name",
+            "wwtw_catchment",
+            "wwtw_subcatchment",
+            "nitrogen_conc_2025_2030_mg_L",
+            "nitrogen_conc_2030_onwards_mg_L",
+            "phosphorus_conc_2025_2030_mg_L",
+            "phosphorus_conc_2030_onwards_mg_L",
+        ]
+        available_cols = [c for c in wwtw_lookup_cols if c in wwtw_lookup.columns]
+        wwtw_lookup = wwtw_lookup[available_cols]
+
+        wwtw_lookup["wwtw_code"] = pd.to_numeric(
+            wwtw_lookup["wwtw_code"], errors="coerce"
+        ).astype("Int64")
+
+        wwtw_lookup = wwtw_lookup.drop_duplicates(subset=["wwtw_code"])
+        timings.record("wwtw_lookup", time.perf_counter() - t0)
+
+        t0 = time.perf_counter()
+        rlb_gdf = rlb_gdf.merge(
+            wwtw_lookup, how="left", left_on="majority_wwtw_id", right_on="wwtw_code"
+        )
+
+        mask = (rlb_gdf["majority_wwtw_id"] == self.config.fallback_wwtw_id) & (
+            rlb_gdf["wwtw_subcatchment"].isna()
+        )
+        rlb_gdf.loc[mask, "wwtw_subcatchment"] = rlb_gdf.loc[
+            mask, "majority_opcat_name"
+        ]
+
+        rlb_gdf = rlb_gdf.drop(columns=["wwtw_code"], errors="ignore")
+
+        cols_to_float = [
+            "nitrogen_conc_2025_2030_mg_L",
+            "nitrogen_conc_2030_onwards_mg_L",
+            "phosphorus_conc_2025_2030_mg_L",
+            "phosphorus_conc_2030_onwards_mg_L",
+        ]
+        rlb_gdf[cols_to_float] = rlb_gdf[cols_to_float].astype(float)
+        timings.record("merge_wwtw", time.perf_counter() - t0)
+
+        t0 = time.perf_counter()
+        _, n_wwtw_temp, p_wwtw_temp = calculate_wastewater_load(
+            dwellings=rlb_gdf["dwellings"],
+            occupancy_rate=rlb_gdf["occupancy_rate"].fillna(0),
+            water_usage_litres_per_person_per_day=rlb_gdf[
+                "water_usage_L_per_person_day"
+            ].fillna(0),
+            nitrogen_conc_mg_per_litre=rlb_gdf["nitrogen_conc_2025_2030_mg_L"].fillna(
+                0
+            ),
+            phosphorus_conc_mg_per_litre=rlb_gdf[
+                "phosphorus_conc_2025_2030_mg_L"
+            ].fillna(0),
+        )
+        rlb_gdf["n_wwtw_temp"] = n_wwtw_temp
+        rlb_gdf["p_wwtw_temp"] = p_wwtw_temp
+
+        _, n_wwtw_perm, p_wwtw_perm = calculate_wastewater_load(
+            dwellings=rlb_gdf["dwellings"],
+            occupancy_rate=rlb_gdf["occupancy_rate"].fillna(0),
+            water_usage_litres_per_person_per_day=rlb_gdf[
+                "water_usage_L_per_person_day"
+            ].fillna(0),
+            nitrogen_conc_mg_per_litre=rlb_gdf[
+                "nitrogen_conc_2030_onwards_mg_L"
+            ].fillna(0),
+            phosphorus_conc_mg_per_litre=rlb_gdf[
+                "phosphorus_conc_2030_onwards_mg_L"
+            ].fillna(0),
+        )
+        rlb_gdf["n_wwtw_perm"] = n_wwtw_perm
+        rlb_gdf["p_wwtw_perm"] = p_wwtw_perm
+        timings.record("loads", time.perf_counter() - t0)
+
+        return rlb_gdf
+
+    def _calculate_totals(self, rlb_gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+        """Calculate total impacts with precautionary buffer."""
+        n_total, p_total = apply_buffer(
+            nitrogen_land_use_post_suds=rlb_gdf["n_lu_post_suds"].fillna(0),
+            phosphorus_land_use_post_suds=rlb_gdf["p_lu_post_suds"].fillna(0),
+            nitrogen_wastewater=rlb_gdf["n_wwtw_perm"].fillna(0),
+            phosphorus_wastewater=rlb_gdf["p_wwtw_perm"].fillna(0),
+            precautionary_buffer_percent=self.config.precautionary_buffer_percent,
+        )
+        rlb_gdf["n_total"] = n_total
+        rlb_gdf["p_total"] = p_total
+
+        rlb_gdf["dwelling_density"] = rlb_gdf["dwellings"] / rlb_gdf["dev_area_ha"]
+
+        round_cols = [
+            "area_in_nn_catchment_ha",
+            "n_wwtw_temp",
+            "p_wwtw_temp",
+            "n_wwtw_perm",
+            "p_wwtw_perm",
+            "n_total",
+            "p_total",
+        ]
+        existing_round_cols = [col for col in round_cols if col in rlb_gdf.columns]
+        rlb_gdf[existing_round_cols] = rlb_gdf[existing_round_cols].round(2)
+
+        return rlb_gdf
+
+    def _filter_out_of_scope(self, rlb_gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
+        """Filter out developments that are out of scope."""
+        rlb_gdf = rlb_gdf[
+            ~(
+                (rlb_gdf["area_in_nn_catchment_ha"].isna())
+                & (rlb_gdf["wwtw_name"].isna())
+            )
+        ]
+
+        return rlb_gdf[
+            ~(
+                (rlb_gdf["area_in_nn_catchment_ha"].isna())
+                & (rlb_gdf["wwtw_name"] == "Package Treatment Plant default")
+            )
+        ]

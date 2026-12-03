@@ -4,7 +4,7 @@ import geopandas as gpd
 import pytest
 from shapely.geometry import Point, Polygon
 
-from app.spatial.operations import (
+from app.core.spatial.operations import (
     clip_gdf,
     make_valid_geometries,
     spatial_join_intersect,

@@ -15,9 +15,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session
 
+from app.core.repository import Repository
 from app.main import app
 from app.models.db import LevyInflationIndex, LevyInflationIndexHistory
-from app.repositories.repository import Repository
 from tests.integration.conftest import insert_inflation_index
 
 pytestmark = pytest.mark.integration

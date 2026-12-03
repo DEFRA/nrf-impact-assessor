@@ -38,8 +38,8 @@ from shapely import wkt as shapely_wkt
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
 from app.assess._geometry import inject_job_fields  # noqa: E402
+from app.core.repository import Repository  # noqa: E402
 from app.repositories.engine import create_db_engine  # noqa: E402
-from app.repositories.repository import Repository  # noqa: E402
 from app.runner.runner import run_assessment  # noqa: E402
 from scripts.settings import db_settings  # noqa: E402
 

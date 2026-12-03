@@ -20,8 +20,7 @@ import pytest
 from load_data import SpatialDataLoader
 from sqlalchemy import text
 
-from app.assessments import nutrient
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 from app.runner.runner import run_assessment
 
 pytestmark = pytest.mark.integration
@@ -86,10 +85,6 @@ _LOADED_TABLES = (
 @pytest.fixture
 def nutrient_fixture_repository(repository: Repository):
     """Load the nutrient reference data from tests/data/fixtures/ into PostGIS."""
-    # The lookup cache is process-level and keyed by (table, version); a
-    # previous test's data would otherwise be reused at the same version.
-    nutrient._lookup_cache.clear()
-
     loader = SpatialDataLoader(repository, fixtures_dir=FIXTURES_DIR)
     loader.load_spatial_layers(layer_types=NUTRIENT_LAYERS)
     loader.load_coefficient_layer()
@@ -97,7 +92,6 @@ def nutrient_fixture_repository(repository: Repository):
 
     yield repository
 
-    nutrient._lookup_cache.clear()
     with repository.engine.connect() as conn:
         conn.execution_options(isolation_level="AUTOCOMMIT")
         conn.execute(text(f"TRUNCATE {', '.join(_LOADED_TABLES)} CASCADE"))

@@ -16,7 +16,8 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
-from app.calculators.levy import (
+from app.core.repository import Repository
+from app.levy.calculator import (
     MAX_LEVY_AMOUNT,
     MAX_LEVY_UNITS,
     LevyAmountTooLargeError,
@@ -27,7 +28,6 @@ from app.calculators.levy import (
 from app.levy.service import price_levy
 from app.levy.wire import LevyWire
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

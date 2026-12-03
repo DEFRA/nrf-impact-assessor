@@ -13,7 +13,7 @@ from uuid import uuid4
 
 import pytest
 
-from app.calculators.levy import LevyCalculation, LevyChargeUnavailableError
+from app.levy.calculator import LevyCalculation, LevyChargeUnavailableError
 from app.models.enums import AssessmentType
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
 from app.orchestrator import JobOrchestrator

@@ -44,10 +44,30 @@ dev = [
     "pytest-mock>=3.15.1",
     "ruff==0.17.6",
     "taskipy==1.14.1",
-    "boto3-stubs==1.44.13"
+    "boto3-stubs==1.44.13",
+    "import-linter==2.17",
 ]
 
 
 [tool.taskipy.tasks]
 dev = "bash -c 'export GIT_HASH=$(git rev-parse HEAD) MONGO_URI=${MONGO_URI:-mongodb://localhost:27018/} DB_HOST=${DB_HOST:-localhost} DB_PORT=${DB_PORT:-5432} && uvicorn app.main:app --host 0.0.0.0 --port 8085 --reload'"
 format = "uv run ruff format . && uv run ruff check . --fix --exit-zero"
+
+# Assessment package boundaries. app.core is shared by every assessment,
+# app.nutrient and app.gcn are the assessments themselves, and everything else
+# is the service around them. Higher layers may import lower ones, never the
+# reverse, and the two assessments may not import each other. The contract is
+# exhaustive, so a new top-level app package fails until it is given a layer.
+[tool.importlinter]
+root_package = "app"
+
+[[tool.importlinter.contracts]]
+name = "Assessment packages are layered over app.core"
+type = "layers"
+containers = ["app"]
+exhaustive = true
+layers = [
+    "aerial_proxy : assess : assessments : aws : base_prices : boundary : clients : common : config : consumer : data_sync : health : inflation_indexes : levy : main : models : orchestrator : outputs : repositories : runner : test : tiles : validation : version : wwtw",
+    "nutrient | gcn",
+    "core",
+]

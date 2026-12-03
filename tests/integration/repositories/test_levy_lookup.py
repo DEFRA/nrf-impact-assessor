@@ -10,11 +10,11 @@ import pytest
 from sqlalchemy import event, text
 from sqlalchemy.exc import DataError, IntegrityError
 
+from app.core.repository import Repository
 from app.repositories.levy import (
     get_levy_pricing_rows,
     resolve_edp_id,
 )
-from app.repositories.repository import Repository
 from tests.integration.conftest import (
     insert_base_price,
     insert_edp_boundary,

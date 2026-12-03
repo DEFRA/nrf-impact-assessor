@@ -28,10 +28,10 @@ from app.common.api_fields import (
     StaffId,
     UpdateModel,
 )
+from app.core.repository import Repository
 from app.models.db import LevyInflationIndex, LevyInflationIndexHistory
 from app.repositories import inflation_indexes as store
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

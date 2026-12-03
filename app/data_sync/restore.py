@@ -37,8 +37,8 @@ from typing import IO
 from uuid import UUID
 
 from app.config import DatabaseSettings
+from app.core.sql import assert_safe_identifier
 from app.data_sync.qc_rules import QcRules
-from app.repositories.repository import _assert_safe_identifier
 
 logger = logging.getLogger(__name__)
 
@@ -65,7 +65,7 @@ class RestoreItem:
 
 def staging_name(table: str) -> str:
     """Return the temp staging table name for `table` (validated)."""
-    _assert_safe_identifier(table, "table")
+    assert_safe_identifier(table, "table")
     return f"{_STAGE_PREFIX}{table}"
 
 
@@ -179,8 +179,8 @@ def old_version_cleanup_sql(table: str) -> str:
     rollback (app/data_sync/active_version.py) always has a previous version's
     rows to point back at.
     """
-    _assert_safe_identifier(table, "table")
-    # noqa justified: identifier validated by _assert_safe_identifier
+    assert_safe_identifier(table, "table")
+    # noqa justified: identifier validated by assert_safe_identifier
     sql = (
         f"DELETE FROM public.{table} "  # noqa: S608
         f"WHERE version < (SELECT MAX(version) FROM public.{table}) - 1;"

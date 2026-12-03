@@ -83,7 +83,7 @@ Outbound calls to nrf-backend (assessment result callbacks, levy PATCHes).
 
 ---
 
-## Assessment (`app/config.py` — `AssessmentConfig` and nested configs)
+## Assessment (`app/nutrient/config.py` — `AssessmentConfig` and nested configs)
 
 Business rules for nutrient impact assessment.
 
@@ -113,7 +113,7 @@ SuDS mitigation (`SuDsConfig`):
 
 ---
 
-## GCN assessment (`app/config.py` — `GcnConfig`)
+## GCN assessment (`app/gcn/config.py` — `GcnConfig`)
 
 Great Crested Newt impact assessment.
 
@@ -127,7 +127,7 @@ Great Crested Newt impact assessment.
 
 ---
 
-## Spatial cache (`app/config.py` — `SpatialCacheConfig`)
+## Spatial cache (`app/core/config.py` — `SpatialCacheConfig`)
 
 In-memory cache for spatial query results.
 
@@ -171,7 +171,7 @@ S3-triggered reference-data reload (`/admin/data-sync`). See [README](../README.
 
 ---
 
-## Debug output (`app/config.py` — `DebugConfig`)
+## Debug output (`app/core/config.py` — `DebugConfig`)
 
 **Local development only — never enable in production.**
 

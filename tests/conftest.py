@@ -9,8 +9,8 @@ from decimal import Decimal
 
 import pytest
 
-from app.calculators.levy import LevyCalculation
 from app.common.auth import require_api_key
+from app.levy.calculator import LevyCalculation
 from app.main import app
 
 
