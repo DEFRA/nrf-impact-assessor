@@ -2,8 +2,8 @@
 
 import re
 
-_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*$")
-_SAFE_QUALIFIED_RE = re.compile(r"^[A-Za-z_][A-Za-z0-9_]*\.[A-Za-z_][A-Za-z0-9_]*$")
+_SAFE_IDENTIFIER_RE = re.compile(r"^[A-Za-z_]\w*$", re.ASCII)
+_SAFE_QUALIFIED_RE = re.compile(r"^[A-Za-z_]\w*\.[A-Za-z_]\w*$", re.ASCII)
 
 
 def assert_safe_identifier(value: str, label: str) -> None:

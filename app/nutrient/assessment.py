@@ -221,7 +221,10 @@ class NutrientAssessment:
         )
 
         rlb_gdf = rlb_gdf.merge(
-            batch_results["majority_wwtw_id"], on="rlb_id", how="left"
+            batch_results["majority_wwtw_id"],
+            on="rlb_id",
+            how="left",
+            validate="one_to_one",
         )
         rlb_gdf["majority_wwtw_id"] = (
             pd.to_numeric(rlb_gdf["majority_wwtw_id"], errors="coerce")
@@ -235,7 +238,12 @@ class NutrientAssessment:
             self._debug_config,
         )
 
-        rlb_gdf = rlb_gdf.merge(batch_results["majority_name"], on="rlb_id", how="left")
+        rlb_gdf = rlb_gdf.merge(
+            batch_results["majority_name"],
+            on="rlb_id",
+            how="left",
+            validate="one_to_one",
+        )
         save_debug_gdf(
             rlb_gdf,
             "05_after_lpa_assignment",
@@ -244,7 +252,10 @@ class NutrientAssessment:
         )
 
         rlb_gdf = rlb_gdf.merge(
-            batch_results["majority_opcat_name"], on="rlb_id", how="left"
+            batch_results["majority_opcat_name"],
+            on="rlb_id",
+            how="left",
+            validate="one_to_one",
         )
         save_debug_gdf(
             rlb_gdf,
@@ -344,7 +355,7 @@ class NutrientAssessment:
             )
         )
 
-        return rlb_gdf.merge(uplift_sum, on="rlb_id", how="left")
+        return rlb_gdf.merge(uplift_sum, on="rlb_id", how="left", validate="one_to_one")
 
     def _calculate_wastewater_impacts(
         self, rlb_gdf: gpd.GeoDataFrame

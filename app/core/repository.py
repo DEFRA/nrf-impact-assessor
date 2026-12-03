@@ -40,7 +40,7 @@ def clear_spatial_caches() -> None:
     TTL expires. Call this after a successful reload so the next query
     re-reads from the database.
     """
-    for repository in list(_live_repositories):
+    for repository in _live_repositories:
         repository.clear_caches()
     logger.info("Cleared spatial query caches")
 

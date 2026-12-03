@@ -35,9 +35,9 @@ jobs:
       - name: Test code and Create Test Coverage Reports
         run: |
           uv sync --frozen
-          uv run ruff check
-          uv run lint-imports
-          uv run pytest
+          uv run --frozen --no-sync ruff check
+          uv run --frozen --no-sync lint-imports
+          uv run --frozen --no-sync pytest
 
       - name: Set git hash
         run: echo "${{ github.sha }}" > .git-hash
