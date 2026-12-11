@@ -151,11 +151,34 @@ class TestParseGeojson:
     def test_another_format_is_not_parsed(self):
         assert _parse_geojson(b"{}", ".kml") is None
 
-    def test_nesting_too_deep_to_parse_is_reported_to_the_caller(self):
-        content = b"[" * 100_000
+    def test_a_parser_failure_other_than_bad_json_is_left_to_the_caller(self):
+        """Nesting too deep raises RecursionError or a JSONDecodeError depending
+        on the C stack the interpreter has, so the error is forced here."""
+        content = b"[]"
 
-        with pytest.raises(RecursionError):
+        with (
+            patch("app.boundary.loading.json.loads", side_effect=RecursionError),
+            pytest.raises(RecursionError),
+        ):
             _parse_geojson(content, ".geojson")
+
+    @pytest.mark.parametrize("filename", ["site.geojson", "site.zip"])
+    def test_nesting_too_deep_to_parse_is_unreadable(self, filename):
+        """Whichever way the parser gives up, the file is reported unreadable."""
+        nested = b"[" * 100_000
+        if filename == "site.zip":
+            buffer = BytesIO()
+            with zipfile.ZipFile(buffer, "w") as zf:
+                zf.writestr("site.geojson", nested)
+            nested = buffer.getvalue()
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(nested, filename)
+
+        assert (rejection.value.status_code, rejection.value.code) == (
+            400,
+            "unreadable_geometry_file",
+        )
 
 
 class TestDeclaredGeojsonCrs:
