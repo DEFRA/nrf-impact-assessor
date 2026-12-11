@@ -276,9 +276,10 @@ class TestOnlyOurOwnCodesReachTheCaller:
         buffer = BytesIO()
         with zipfile.ZipFile(buffer, "w") as zf:
             zf.writestr("notes.txt", "no boundary here")
+        content = buffer.getvalue()
 
         with pytest.raises(BoundaryRejectedError) as rejection:
-            load_boundary(buffer.getvalue(), "site.zip")
+            load_boundary(content, "site.zip")
 
         assert rejection.value.code == "zip_missing_shapefile"
 
