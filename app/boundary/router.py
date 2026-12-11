@@ -9,11 +9,21 @@ whether they cover substantially the same land.
 import asyncio
 import json
 import logging
+from collections.abc import Awaitable, Callable
 from typing import Annotated, Any
 
 import geopandas as gpd
-from fastapi import APIRouter, Form, HTTPException, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Form,
+    HTTPException,
+    Request,
+    Response,
+    UploadFile,
+    status,
+)
 from fastapi.responses import JSONResponse
+from fastapi.routing import APIRoute
 from geoalchemy2.functions import (
     ST_Area,
     ST_Buffer,
@@ -38,7 +48,12 @@ from sqlalchemy import exists, select
 from app.boundary.catchments import (
     find_intersecting_catchments as _find_intersecting_catchments,
 )
-from app.boundary.loading import WGS84, BoundaryRejectedError, load_boundary
+from app.boundary.loading import (
+    WGS84,
+    BoundaryRejectedError,
+    describe_boundary,
+    load_boundary,
+)
 from app.boundary.validation import validate_coordinate_range
 from app.config import ApiServerConfig
 from app.data_sync.active_version import get_active_version
@@ -104,6 +119,7 @@ _BOUNDARY_ERROR_MESSAGES = {
     "duplicate_vertices": "repeats the same point consecutively",
     "geometry_has_holes": "must not contain holes",
     "invalid_geometry": "has a missing or invalid geometry",
+    "missing_crs": "has coordinates that are not WGS84 but declares no CRS",
     "multiple_features": "must contain exactly one polygon",
     "no_polygon_found": "does not contain a polygon",
     "self_intersecting_geometry": "has edges that cross each other",
@@ -114,7 +130,25 @@ _BOUNDARY_ERROR_MESSAGES = {
 }
 
 
-router = APIRouter()
+class _LogFailuresAsErrorsRoute(APIRoute):
+    """Have TraceIdMiddleware log the route's failures as errors, not warnings.
+
+    The level is set before FastAPI reads the request, so it also covers the
+    400 for a body that cannot be parsed and the 422 for a malformed form,
+    which a route dependency would run too late to see.
+    """
+
+    def get_route_handler(self) -> Callable[[Request], Awaitable[Response]]:
+        handler = super().get_route_handler()
+
+        async def log_failures_as_errors(request: Request) -> Response:
+            request.state.error_log_level = "error"
+            return await handler(request)
+
+        return log_failures_as_errors
+
+
+router = APIRouter(route_class=_LogFailuresAsErrorsRoute)
 
 _config = ApiServerConfig()
 _max_upload_bytes = _config.max_upload_bytes
@@ -551,6 +585,7 @@ def _build_invalid_geometry_response(
     },
 )
 async def check_boundary(
+    request: Request,
     geometry_file: UploadFile,
     boundary_filename: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
@@ -590,6 +625,7 @@ async def check_boundary(
     """
     content = await geometry_file.read(_max_upload_bytes + 1)
     if len(content) > _max_upload_bytes:
+        request.state.error_detail = "file_size_too_large"
         return _make_response(413, error="file_size_too_large")
 
     filename = geometry_file.filename or "input.geojson"
@@ -602,6 +638,9 @@ async def check_boundary(
             load_boundary, content, filename, boundary_filename
         )
     except BoundaryRejectedError as rejection:
+        # Logged by TraceIdMiddleware.
+        request.state.error_detail = rejection.code
+        request.state.error_log_facts = rejection.facts
         return await asyncio.to_thread(_build_rejection_response, rejection)
 
     return await asyncio.to_thread(_assess_boundary, gdf)
@@ -701,10 +740,19 @@ def _compare_error(
     )
 
 
-def _boundary_error(status_code: int, code: str, boundary: str) -> HTTPException:
-    """Build the error for a boundary that cannot be compared."""
+def _boundary_error(
+    status_code: int, code: str, boundary: str, facts: dict[str, Any]
+) -> HTTPException:
+    """Build the error for a boundary that cannot be compared.
+
+    `facts` describe the boundary for the log line only: the app's
+    HTTPException handler passes them to TraceIdMiddleware, and they are not
+    returned.
+    """
     message = f"{boundary} {_BOUNDARY_ERROR_MESSAGES[code]}"
-    return _compare_error(status_code, code, message, boundary)
+    error = _compare_error(status_code, code, message, boundary)
+    error.log_facts = facts
+    return error
 
 
 async def _read_compare_body(request: Request) -> bytes:
@@ -770,13 +818,15 @@ def _load_comparison_boundary(geojson: dict[str, Any], boundary: str) -> BaseGeo
     try:
         gdf = load_boundary(json.dumps(geojson).encode("utf-8"), "boundary.geojson")
     except BoundaryRejectedError as rejection:
-        raise _boundary_error(rejection.status_code, rejection.code, boundary) from None
+        raise _boundary_error(
+            rejection.status_code, rejection.code, boundary, rejection.facts
+        ) from None
 
     comparison_error = (
         "multiple_features" if len(gdf) > 1 else validate_coordinate_range(gdf)
     )
     if comparison_error:
-        raise _boundary_error(400, comparison_error, boundary)
+        raise _boundary_error(400, comparison_error, boundary, describe_boundary(gdf))
 
     return gdf.geometry.iloc[0]
 

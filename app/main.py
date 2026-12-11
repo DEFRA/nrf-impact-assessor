@@ -77,6 +77,8 @@ app = FastAPI(title="NRF Impact Assessor API", lifespan=lifespan)
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException) -> Response:
     request.state.error_detail = exc.detail
+    # Logged by TraceIdMiddleware, never returned.
+    request.state.error_log_facts = getattr(exc, "log_facts", None)
     return await default_http_exception_handler(request, exc)
 
 

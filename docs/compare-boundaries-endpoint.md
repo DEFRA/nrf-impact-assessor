@@ -17,7 +17,7 @@ Content-Type: application/json
 
 Both fields are required and unknown keys are rejected, though not named in the error, as the name is logged and could hold anything. Each boundary can be a bare geometry, a Feature or a FeatureCollection holding one polygon, so a 2D geometry returned by `/check-boundary` can be passed straight in.
 
-Coordinates are 2D, and WGS84 unless the GeoJSON declares EPSG:27700 in a `crs` member. The two boundaries can use different coordinate systems.
+Coordinates are WGS84 unless the GeoJSON declares EPSG:27700 in a `crs` member. The two boundaries can use different coordinate systems. A height on each point is dropped, so a 3D CRS is accepted for its 2D part: EPSG:4979 as EPSG:4326, for example.
 
 The body is limited to twice `max_upload_bytes` (4 MB by default).
 
@@ -69,9 +69,10 @@ Branch on `error`; `message` is for logs and developers and may be reworded. `bo
 | 400 | `self_intersecting_geometry` | Edges cross, or the polygon has collapsed to a line |
 | 400 | `geometry_has_holes` | Polygon has interior rings |
 | 400 | `duplicate_vertices` | The same point appears twice in a row |
-| 400 | `coordinates_out_of_range` | Coordinates fall outside Great Britain |
+| 400 | `coordinates_out_of_range` | Coordinates fall outside Great Britain, or outside the range of a declared CRS |
 | 413 | `request_too_large` | Body is over the limit |
-| 422 | `unsupported_crs` | Boundary declares a CRS other than EPSG:4326 or EPSG:27700, or its coordinates carry altitude |
+| 422 | `missing_crs` | Boundary declares no CRS and its coordinates are out of range for WGS84, which usually means BNG coordinates without a `crs` member |
+| 422 | `unsupported_crs` | Boundary declares a CRS that is unrecognised, or whose 2D part is not EPSG:4326 or EPSG:27700 |
 
 A missing or wrong `x-api-key` returns 401 from the shared auth dependency.
 
@@ -82,7 +83,9 @@ No log line carries coordinates or GeoJSON.
 | Event | Level | Logger | Content |
 | --- | --- | --- | --- |
 | Compared | INFO | `app.boundary.router` | `match`, `overlap_ratio`, `threshold`, `original_area_ha`, `new_area_ha` |
-| Rejected, 4xx | WARNING | `app.common.tracing` | Status, method, path and `detail` |
+| Rejected, 4xx | ERROR | `app.common.tracing` | Status, method, path and `detail`, then facts about the rejected boundary in brackets |
+
+The facts are logged, never returned, and say nothing of where the boundary lies: `format`, `crs` (a registry code such as `EPSG:4326`, or `none` or `unrecognised`, never the text the file gave), `crs_assumed` (no `crs` member, so read as WGS84), `geometry`, `features`, `vertices` and `has_z`. Only what was learnt before the rejection is given, so a CRS rejected before the file is read has no geometry facts. `/check-boundary` logs the same facts after its error code.
 
 Each rejection is logged once, by `TraceIdMiddleware`, so the handler adds no line of its own. An unhandled exception bypasses that middleware: it returns a 500 and is logged by the ASGI server.
 
