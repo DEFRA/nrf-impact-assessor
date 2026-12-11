@@ -254,7 +254,7 @@ def _geojson_declares_crs(content: bytes) -> bool:
     """
     try:
         document = json.loads(content)
-    except json.JSONDecodeError, UnicodeDecodeError, RecursionError, ValueError:
+    except RecursionError, ValueError:
         return False
     return _declared_crs_name(document) is not None
 
@@ -377,7 +377,7 @@ def _read_geometry(
                 _check_zipped_geojson_crs(inner_content, inner_ext, facts)
                 crs_known = _geojson_declares_crs(inner_content)
             return gpd.read_file(read_path), crs_known
-    except UnsupportedCRSError, ValueError:
+    except ValueError:
         raise
     except Exception as e:
         code = "unreadable_geometry_file"
@@ -608,6 +608,17 @@ def _load_boundary(
             raise BoundaryRejectedError(422, "missing_crs")
         raise BoundaryRejectedError(400, coordinate_range_error)
 
+    return _validate_boundary(gdf, exterior_was_unclosed)
+
+
+def _validate_boundary(
+    gdf: gpd.GeoDataFrame, exterior_was_unclosed: bool
+) -> gpd.GeoDataFrame:
+    """Reproject a boundary to British National Grid and validate its geometry.
+
+    Raises:
+        BoundaryRejectedError: If the CRS or the geometry cannot be used.
+    """
     try:
         gdf = ensure_crs(gdf)
     except UnsupportedCRSError:
