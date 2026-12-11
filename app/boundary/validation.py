@@ -18,6 +18,10 @@ SUPPORTED_CRS = {
 _WGS84_LON_RANGE = (-180.0, 180.0)
 _WGS84_LAT_RANGE = (-90.0, 90.0)
 
+# Beyond these no value is a longitude or latitude, even a mistyped one.
+_MAX_DEGREES_LON = 360.0
+_MAX_DEGREES_LAT = 180.0
+
 # Standard British National Grid extent, covering all of Great Britain
 # (Isles of Scilly to Shetland). BNG has no natural mathematical limit the
 # way lon/lat does, so a garbled or unprojected value (e.g. off by several
@@ -59,6 +63,20 @@ def validate_coordinate_range(gdf: gpd.GeoDataFrame) -> str | None:
         return "coordinates_out_of_range"
 
     return None
+
+
+def coordinates_look_projected(gdf: gpd.GeoDataFrame) -> bool:
+    """Whether coordinates are too large for any longitude or latitude.
+
+    A longitude of 181 is out of range but plainly a slip in degrees. Past a
+    full turn of longitude or a half turn of latitude the values cannot be
+    degrees at all, and are taken for projected coordinates, such as BNG.
+    """
+    min_x, min_y, max_x, max_y = gdf.total_bounds
+    return (
+        max(abs(min_x), abs(max_x)) > _MAX_DEGREES_LON
+        or max(abs(min_y), abs(max_y)) > _MAX_DEGREES_LAT
+    )
 
 
 def _has_duplicate_consecutive_vertices(geom) -> bool:

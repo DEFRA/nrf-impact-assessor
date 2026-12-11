@@ -228,6 +228,20 @@ def test_names_are_deduplicated_and_sorted(repository: Repository):
     assert result == ["Alpha SSSI", "Unnamed exclusion area", "Zulu SSSI"]
 
 
+def test_names_are_stripped_of_surrounding_whitespace(repository: Repository):
+    """A padded name and its clean twin are one site, listed once and unpadded."""
+    zone_a = box(600000, 300000, 601000, 301000).wkt
+    zone_b = box(600000, 301000, 601000, 302000).wkt
+    _insert_zone(repository, "  Broads SSSI ", zone_a)
+    _insert_zone(repository, "Broads SSSI", zone_b)
+
+    result = _find_intersecting_excluded_areas(
+        _gdf(box(600500, 300500, 600600, 301500)), repository
+    )
+
+    assert result == ["Broads SSSI"]
+
+
 def test_edp_query_ignores_non_active_version_rows(repository: Repository):
     """Version filtering needs its own test for the EDP query.
 

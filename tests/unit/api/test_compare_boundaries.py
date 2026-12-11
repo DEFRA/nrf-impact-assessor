@@ -84,6 +84,15 @@ class TestBoundariesMatch:
         assert forwards.json() == {"boundariesMatch": expected}
         assert backwards.json() == {"boundariesMatch": expected}
 
+    def test_reads_case_variants_that_agree_as_the_one_crs_they_declare(self, client):
+        original = _bng_rectangle()
+        new = {**original, "CRS": BNG_CRS}
+
+        response = _compare(client, original, new)
+
+        assert response.status_code == 200
+        assert response.json() == {"boundariesMatch": True}
+
     def test_ignores_vertex_order_and_winding(self, client):
         original = _bng_rectangle()
         ring = original["coordinates"][0]
@@ -96,6 +105,36 @@ class TestBoundariesMatch:
         original = _bng_rectangle()
 
         response = _compare(client, original, _to_wgs84(original))
+
+        assert response.json() == {"boundariesMatch": True}
+
+    def test_ignores_a_height_on_each_point(self, client):
+        # A boundary from a KML upload has a height on every point, and GDAL
+        # reads 3D GeoJSON with no crs member as EPSG:4979, not EPSG:4326.
+        original = _bng_rectangle()
+        wgs84 = _to_wgs84(original)
+        with_height = {
+            **wgs84,
+            "coordinates": [[[*point, 0] for point in wgs84["coordinates"][0]]],
+        }
+
+        response = _compare(client, original, with_height)
+
+        assert response.json() == {"boundariesMatch": True}
+
+    def test_accepts_a_declared_3d_wgs84_crs(self, client):
+        original = _bng_rectangle()
+        wgs84 = _to_wgs84(original)
+        with_height = {
+            **wgs84,
+            "coordinates": [[[*point, 0] for point in wgs84["coordinates"][0]]],
+            "crs": {
+                "type": "name",
+                "properties": {"name": "urn:ogc:def:crs:EPSG::4979"},
+            },
+        }
+
+        response = _compare(client, original, with_height)
 
         assert response.json() == {"boundariesMatch": True}
 
@@ -183,6 +222,33 @@ DUPLICATE_VERTEX = {
 LONGITUDE_OUT_OF_RANGE = {
     "type": "Polygon",
     "coordinates": [[[200.0, 52.0], [201.0, 52.0], [201.0, 53.0], [200.0, 52.0]]],
+    "crs": {"type": "name", "properties": {"name": "urn:ogc:def:crs:EPSG::4326"}},
+}
+LEGACY_EPSG_OUT_OF_RANGE = {
+    **LONGITUDE_OUT_OF_RANGE,
+    "crs": {"type": "EPSG", "properties": {"code": 4326}},
+}
+UNDECLARED_BNG = {
+    "type": "Polygon",
+    "coordinates": [
+        [
+            [400000.0, 100000.0],
+            [400100.0, 100000.0],
+            [400100.0, 100100.0],
+            [400000.0, 100000.0],
+        ]
+    ],
+}
+# A slip in degrees in a file that is plainly WGS84, not projected coordinates.
+UNDECLARED_LONGITUDE_181 = {
+    "type": "Polygon",
+    "coordinates": [[[181.0, 52.0], [181.1, 52.0], [181.1, 52.1], [181.0, 52.0]]],
+}
+# GDAL would read the null and drop the declared CRS.
+NULL_BEFORE_DECLARED_CRS = {
+    **_wgs84_square(),
+    "CRS": None,
+    "crs": {"type": "name", "properties": {"name": "EPSG:3857"}},
 }
 OUTSIDE_GREAT_BRITAIN = {
     "type": "Polygon",
@@ -249,6 +315,25 @@ class TestRejectedBoundaries:
                 400,
                 "coordinates_out_of_range",
                 id="longitude-out-of-range",
+            ),
+            pytest.param(
+                LEGACY_EPSG_OUT_OF_RANGE,
+                400,
+                "coordinates_out_of_range",
+                id="legacy-epsg-out-of-range",
+            ),
+            pytest.param(UNDECLARED_BNG, 422, "missing_crs", id="undeclared-bng"),
+            pytest.param(
+                UNDECLARED_LONGITUDE_181,
+                400,
+                "coordinates_out_of_range",
+                id="undeclared-longitude-181",
+            ),
+            pytest.param(
+                NULL_BEFORE_DECLARED_CRS,
+                422,
+                "unsupported_crs",
+                id="null-before-declared-crs",
             ),
             pytest.param(
                 OUTSIDE_GREAT_BRITAIN,
@@ -388,8 +473,45 @@ class TestLogging:
             record for record in caplog.records if record.levelno >= logging.WARNING
         ]
         assert [record.name for record in rejections] == [MIDDLEWARE_LOGGER]
+        assert rejections[0].levelno == logging.ERROR
         assert "self_intersecting_geometry" in rejections[0].getMessage()
         assert "boundaryNew" in rejections[0].getMessage()
+
+    def test_logs_what_was_read_without_returning_it(self, client, caplog):
+        with caplog.at_level(logging.INFO):
+            response = _compare(client, _wgs84_square(), BOWTIE)
+
+        [rejection] = [
+            record for record in caplog.records if record.levelno >= logging.WARNING
+        ]
+        assert rejection.getMessage().endswith(
+            "[format=geojson crs=EPSG:4326 crs_assumed=True geometry=Polygon "
+            "features=1 vertices=5 has_z=False]"
+        )
+        assert set(response.json()["detail"]) == {"error", "boundary", "message"}
+
+    def test_logs_a_comparison_only_rejection_with_its_shape(self, client, caplog):
+        with caplog.at_level(logging.INFO):
+            _compare(client, _wgs84_square(), TWO_POLYGONS)
+
+        [rejection] = [
+            record for record in caplog.records if record.levelno >= logging.WARNING
+        ]
+        assert "multiple_features" in rejection.getMessage()
+        assert rejection.getMessage().endswith(
+            "[format=geojson crs=EPSG:4326 crs_assumed=True "
+            "geometry=Polygon features=2 vertices=10 has_z=False]"
+        )
+
+    def test_logs_a_malformed_request_as_a_warning(self, client, caplog):
+        with caplog.at_level(logging.INFO):
+            response = client.post("/compare-boundaries", content=b"{")
+
+        assert response.status_code == 400
+        rejections = [
+            record for record in caplog.records if record.levelno >= logging.WARNING
+        ]
+        assert [record.levelno for record in rejections] == [logging.WARNING]
 
     @pytest.mark.parametrize(
         "new",
