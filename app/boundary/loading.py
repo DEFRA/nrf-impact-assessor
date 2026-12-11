@@ -8,6 +8,7 @@ endpoint reports a rejection in its own format.
 import json
 import tempfile
 import zipfile
+from collections.abc import Iterable
 from io import BytesIO
 from pathlib import Path
 
@@ -15,6 +16,8 @@ import geopandas as gpd
 import shapely
 from pyproj import CRS
 from pyproj.exceptions import CRSError
+from shapely.geometry import Polygon
+from shapely.geometry.base import BaseGeometry
 
 from app.boundary.validation import (
     SUPPORTED_CRS,
@@ -43,6 +46,9 @@ _FORMAT_LABELS = {
     ".shp": "shp",
 }
 _SUPPORTED_EXTENSIONS = frozenset({_EXT_ZIP, _EXT_GEOJSON, _EXT_JSON, _EXT_KML})
+
+# A closed ring needs three distinct points and the one that closes it.
+_MIN_RING_POINTS = 4
 
 # Zip-bomb limits (CWE-409). The upload size cap only bounds the compressed
 # body, and deflate compresses repetitive data ~1000:1, so a ~2 MB zip could
@@ -565,8 +571,42 @@ def _flatten_to_2d(gdf: gpd.GeoDataFrame) -> gpd.GeoDataFrame:
     if gdf.crs is not None and len(gdf.crs.axis_info) > 2:
         gdf = gdf.set_crs(_horizontal_crs(gdf.crs), allow_override=True)
     if gdf.geometry.has_z.any():
-        gdf = gdf.set_geometry(gdf.geometry.force_2d())
+        flattened = [_polygon_to_2d(geometry) for geometry in gdf.geometry]
+        gdf = gdf.set_geometry(gpd.GeoSeries(flattened, index=gdf.index, crs=gdf.crs))
     return gdf
+
+
+def _polygon_to_2d(geometry: BaseGeometry | None) -> BaseGeometry | None:
+    """Drop a geometry's height without inventing duplicate vertices.
+
+    Two consecutive points at the same place but different heights, such as a
+    wall's foot and top, are distinct in 3D but one point in 2D: only the first
+    is kept, so dropping the height does not turn them into duplicate_vertices.
+    Points repeated with the same height were repeated in the upload, and stay
+    for validate_geometry to report. A ring that would be left too short to be
+    a polygon is flattened as it is, for validation to reject.
+    """
+    if geometry is None or geometry.geom_type != "Polygon" or not geometry.has_z:
+        return None if geometry is None else shapely.force_2d(geometry)
+    rings = [geometry.exterior, *geometry.interiors]
+    flattened = [_ring_to_2d(ring.coords) for ring in rings]
+    if any(len(ring) < _MIN_RING_POINTS for ring in flattened):
+        return shapely.force_2d(geometry)
+    return Polygon(flattened[0], flattened[1:])
+
+
+def _ring_to_2d(coords: Iterable[tuple[float, ...]]) -> list[tuple[float, float]]:
+    """A ring's points without heights, merging any that differed only in height."""
+    points: list[tuple[float, float]] = []
+    previous: tuple[float, ...] | None = None
+    for point in coords:
+        is_same_place_other_height = (
+            previous is not None and point[:2] == previous[:2] and point != previous
+        )
+        if not is_same_place_other_height:
+            points.append((point[0], point[1]))
+        previous = point
+    return points
 
 
 def load_boundary(

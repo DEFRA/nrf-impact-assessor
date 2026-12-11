@@ -281,3 +281,59 @@ class TestOnlyOurOwnCodesReachTheCaller:
             load_boundary(buffer.getvalue(), "site.zip")
 
         assert rejection.value.code == "zip_missing_shapefile"
+
+
+class TestDroppingHeights:
+    BNG = "EPSG:27700"
+
+    def test_points_differing_only_in_height_become_one_vertex(self):
+        """A wall's foot and top are two points in 3D but one in 2D."""
+        ring = [
+            [620000, 310000, 0],
+            [620200, 310000, 0],
+            [620200, 310000, 5],
+            [620200, 310200, 5],
+            [620000, 310200, 0],
+            [620000, 310000, 0],
+        ]
+        content = geojson_bytes_of_type("Polygon", [ring], crs_name=self.BNG)
+
+        gdf = load_boundary(content, "site.geojson")
+
+        assert list(gdf.geometry.iloc[0].exterior.coords) == [
+            (620000, 310000),
+            (620200, 310000),
+            (620200, 310200),
+            (620000, 310200),
+            (620000, 310000),
+        ]
+
+    def test_a_point_repeated_with_its_height_is_still_a_duplicate(self):
+        ring = [
+            [620000, 310000, 0],
+            [620200, 310000, 5],
+            [620200, 310000, 5],
+            [620200, 310200, 5],
+            [620000, 310200, 0],
+            [620000, 310000, 0],
+        ]
+        content = geojson_bytes_of_type("Polygon", [ring], crs_name=self.BNG)
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(content, "site.geojson")
+
+        assert rejection.value.code == "duplicate_vertices"
+
+    def test_a_ring_left_too_short_is_rejected_not_a_crash(self):
+        ring = [
+            [620000, 310000, 0],
+            [620000, 310000, 5],
+            [620200, 310000, 0],
+            [620000, 310000, 0],
+        ]
+        content = geojson_bytes_of_type("Polygon", [ring], crs_name=self.BNG)
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(content, "site.geojson")
+
+        assert rejection.value.status_code == 400
