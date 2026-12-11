@@ -9,12 +9,12 @@ dependencies = [
     "alembic-postgresql-enum>=1.10.0",
     "asgi-logger==0.1.0",
     "aws-embedded-metrics==3.5.0",
-    "boto3==1.44.13",
+    "boto3==1.44.20",
     "cachetools>=5.3.0",
     "dnspython==2.9.2",
     "ecs-logging==2.3.0",
     "email-validator>=2.3.0",
-    "fastapi[standard]==0.165.0",
+    "fastapi[standard]==0.165.2",
     "geoalchemy2>=0.20.0",
     "geopandas>=1.1.4",
     "httpx==0.29.0",
@@ -24,14 +24,14 @@ dependencies = [
     "pillow>=12.3.0",
     "psycopg2-binary>=2.9.12",
     "pyogrio>=0.13.0",
-    "pydantic-settings==2.16.3",
+    "pydantic-settings==2.16.4",
     "pymongo[aws,encryption,snappy,zstd]==4.20.2",
     "pyproj>=3.8.0",
     "python-multipart>=0.0.32",
     "pyyaml>=6.0.3",
     "sqlalchemy>=2.1.1",
     "typer>=0.26.8",
-    "uvicorn==0.55.0",
+    "uvicorn==0.56.0",
 ]
 
 [dependency-groups]
@@ -44,7 +44,7 @@ dev = [
     "pytest-mock>=3.15.1",
     "ruff==0.17.6",
     "taskipy==1.14.1",
-    "boto3-stubs==1.44.13"
+    "boto3-stubs==1.44.20"
 ]
 
 
