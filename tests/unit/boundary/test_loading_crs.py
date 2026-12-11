@@ -5,17 +5,23 @@ coordinate order of a GeoJSON that declares EPSG:4326.
 """
 
 import json
-import tempfile
 import zipfile
 from io import BytesIO
-from pathlib import Path
+from unittest.mock import patch
 
-import geopandas as gpd
 import pytest
 from pyproj import Transformer
 from shapely.geometry import Polygon
 
-from app.boundary.loading import load_boundary
+from app.boundary.loading import (
+    BoundaryRejectedError,
+    _check_declared_geojson_crs,
+    _epsg_code_name,
+    _parse_geojson,
+    load_boundary,
+    load_boundary_with_facts,
+)
+from tests.unit.boundary_fixtures import geojson_bytes_of_type, shapefile_zip
 
 # ArcGIS names the grid "British_National_Grid" and the datum "D_OSGB_1936"
 # rather than using the EPSG:27700 WKT that GeoPandas writes.
@@ -45,32 +51,8 @@ WGS84_RING = [[1.2, 52.6], [1.21, 52.6], [1.21, 52.61], [1.2, 52.61], [1.2, 52.6
 _BNG_FROM_WGS84 = Transformer.from_crs(4326, 27700, always_xy=True)
 
 
-def _shapefile_zip_with_prj(prj_text: str, polygon: Polygon) -> bytes:
-    gdf = gpd.GeoDataFrame({"id": [1]}, geometry=[polygon], crs="EPSG:27700")
-    with tempfile.TemporaryDirectory() as tmpdir:
-        gdf.to_file(Path(tmpdir) / "site.shp")
-        (Path(tmpdir) / "site.prj").write_text(prj_text)
-        buf = BytesIO()
-        with zipfile.ZipFile(buf, "w") as zf:
-            for file in sorted(Path(tmpdir).glob("site.*")):
-                zf.write(file, file.name)
-    return buf.getvalue()
-
-
 def _geojson(ring: list[list[float]], crs: str) -> bytes:
-    return json.dumps(
-        {
-            "type": "FeatureCollection",
-            "crs": {"type": "name", "properties": {"name": crs}},
-            "features": [
-                {
-                    "type": "Feature",
-                    "properties": {},
-                    "geometry": {"type": "Polygon", "coordinates": [ring]},
-                }
-            ],
-        }
-    ).encode()
+    return geojson_bytes_of_type("Polygon", [ring], crs_name=crs)
 
 
 def _expected_bng_bounds(ring: list[list[float]]) -> list[float]:
@@ -82,7 +64,7 @@ def _expected_bng_bounds(ring: list[list[float]]) -> list[float]:
 
 class TestEsriPrj:
     def test_esri_british_national_grid_is_read_as_epsg_27700(self):
-        content = _shapefile_zip_with_prj(ESRI_BNG_PRJ, BNG_SQUARE)
+        content = shapefile_zip(BNG_SQUARE, prj_text=ESRI_BNG_PRJ, stem="site")
 
         gdf = load_boundary(content, "site.zip", "site.shp")
 
@@ -91,7 +73,7 @@ class TestEsriPrj:
 
     def test_esri_wgs84_is_reprojected_to_the_grid(self):
         polygon = Polygon([(lon, lat) for lon, lat in WGS84_RING[:-1]])
-        content = _shapefile_zip_with_prj(ESRI_WGS84_PRJ, polygon)
+        content = shapefile_zip(polygon, prj_text=ESRI_WGS84_PRJ, stem="site")
 
         gdf = load_boundary(content, "site.zip", "site.shp")
 
@@ -133,3 +115,169 @@ class TestGeoJsonAxisOrder:
         assert list(gdf.total_bounds) == pytest.approx(
             _expected_bng_bounds(swapped), abs=0.01
         )
+
+
+class TestEpsgCodeName:
+    @pytest.mark.parametrize(
+        ("code", "expected"),
+        [
+            (27700, "EPSG:27700"),
+            ("4326", "EPSG:4326"),
+            (27700.0, "EPSG:27700"),
+        ],
+        ids=["int", "digit-string", "whole-float"],
+    )
+    def test_a_whole_number_code_is_named(self, code, expected):
+        assert _epsg_code_name(code) == expected
+
+    @pytest.mark.parametrize(
+        "code",
+        [True, 27700.5, "EPSG:27700", "-1", None, [27700]],
+        ids=["bool", "fractional-float", "prefixed-string", "negative", "none", "list"],
+    )
+    def test_anything_else_is_not_a_code(self, code):
+        assert _epsg_code_name(code) is None
+
+
+class TestParseGeojson:
+    @pytest.mark.parametrize(
+        "content",
+        [b"not json", b"\xff"],
+        ids=["not-json", "not-utf8"],
+    )
+    def test_text_that_is_not_json_is_left_for_gdal_to_reject(self, content):
+        assert _parse_geojson(content, ".geojson") is None
+
+    def test_another_format_is_not_parsed(self):
+        assert _parse_geojson(b"{}", ".kml") is None
+
+    def test_nesting_too_deep_to_parse_is_reported_to_the_caller(self):
+        content = b"[" * 100_000
+
+        with pytest.raises(RecursionError):
+            _parse_geojson(content, ".geojson")
+
+
+class TestDeclaredGeojsonCrs:
+    def test_a_document_with_no_crs_member_is_not_declared(self):
+        assert _check_declared_geojson_crs({"type": "Polygon"}, {}) is False
+
+    def test_nothing_to_check_is_not_declared(self):
+        assert _check_declared_geojson_crs(None, {}) is False
+
+    def test_a_declared_supported_crs_is_declared(self):
+        facts = {}
+        document = {"crs": {"type": "name", "properties": {"name": "EPSG:27700"}}}
+
+        assert _check_declared_geojson_crs(document, facts) is True
+        assert facts == {"crs": "EPSG:27700"}
+
+
+class TestRejectionFacts:
+    def test_a_conflict_names_what_each_member_declares(self):
+        geojson = json.loads(geojson_bytes_of_type("Polygon", [WGS84_RING]))
+        geojson["CRS"] = None
+        geojson["crs"] = {"type": "name", "properties": {"name": "EPSG:3857"}}
+        content = json.dumps(geojson).encode()
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(content, "site.geojson")
+
+        assert rejection.value.code == "unsupported_crs"
+        assert rejection.value.facts["crs"] == "conflicting"
+        assert rejection.value.facts["crs_declared"] == "null,EPSG:3857"
+
+    def test_a_conflict_never_logs_what_the_members_hold(self):
+        geojson = json.loads(geojson_bytes_of_type("Polygon", [WGS84_RING]))
+        geojson["CRS"] = {"type": "name", "properties": {"name": "SECRET-SITE"}}
+        geojson["crs"] = {"type": "name", "properties": {"name": "EPSG:3857"}}
+        content = json.dumps(geojson).encode()
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(content, "site.geojson")
+
+        assert "SECRET-SITE" not in str(rejection.value.facts)
+
+    def test_a_shapefile_with_no_prj_is_unknown_not_assumed_known(self):
+        content = shapefile_zip(BNG_SQUARE, stem="site")
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(content, "site.zip", "site.shp")
+
+        assert rejection.value.code == "missing_crs"
+        assert rejection.value.facts["crs"] == "none"
+        assert rejection.value.facts["crs_assumed"] is True
+
+    def test_facts_of_a_loaded_boundary_say_what_the_file_was(self):
+        content = geojson_bytes_of_type(
+            "Polygon", [[[*point, 5] for point in WGS84_RING]]
+        )
+
+        _, facts = load_boundary_with_facts(content, "site.geojson")
+
+        assert facts["format"] == "geojson"
+        # A height is dropped after the file is described, so the facts say
+        # what the file held: GDAL reads a 3D GeoJSON with no crs as EPSG:4979.
+        assert facts["crs"] == "EPSG:4979"
+        assert facts["crs_assumed"] is True
+        assert facts["has_z"] is True
+
+
+class TestUndeclaredCoordinates:
+    def test_projected_coordinates_with_no_crs_are_a_missing_crs(self):
+        ring = [[620000, 310000], [620200, 310000], [620200, 310200], [620000, 310000]]
+        content = geojson_bytes_of_type("Polygon", [ring])
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(content, "site.geojson")
+
+        assert (rejection.value.status_code, rejection.value.code) == (
+            422,
+            "missing_crs",
+        )
+
+    @pytest.mark.parametrize(
+        "ring",
+        [
+            [[181.0, 52.0], [181.1, 52.0], [181.1, 52.1], [181.0, 52.0]],
+            [[1.0, 91.0], [1.1, 91.0], [1.1, 91.1], [1.0, 91.0]],
+        ],
+        ids=["longitude-181", "latitude-91"],
+    )
+    def test_a_slip_in_degrees_stays_out_of_range(self, ring):
+        content = geojson_bytes_of_type("Polygon", [ring])
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(content, "site.geojson")
+
+        assert (rejection.value.status_code, rejection.value.code) == (
+            400,
+            "coordinates_out_of_range",
+        )
+
+
+class TestOnlyOurOwnCodesReachTheCaller:
+    def test_a_library_error_is_reported_as_unreadable_not_by_its_message(self):
+        content = shapefile_zip(BNG_SQUARE, crs="EPSG:27700", stem="site")
+        message = "boom from the library"
+
+        with (
+            patch(
+                "app.boundary.loading.gpd.read_file", side_effect=ValueError(message)
+            ),
+            pytest.raises(BoundaryRejectedError) as rejection,
+        ):
+            load_boundary(content, "site.zip", "site.shp")
+
+        assert rejection.value.code == "unreadable_geometry_file"
+        assert message not in str(rejection.value.facts)
+
+    def test_our_own_codes_still_pass_through(self):
+        buffer = BytesIO()
+        with zipfile.ZipFile(buffer, "w") as zf:
+            zf.writestr("notes.txt", "no boundary here")
+
+        with pytest.raises(BoundaryRejectedError) as rejection:
+            load_boundary(buffer.getvalue(), "site.zip")
+
+        assert rejection.value.code == "zip_missing_shapefile"

@@ -14,6 +14,7 @@ from app.assess.router import router as assess_router
 from app.base_prices.router import router as base_prices_router
 from app.boundary.router import router as boundary_router
 from app.common.auth import require_api_key
+from app.common.errors import LoggedHTTPException
 from app.common.mongo import get_mongo_client
 from app.common.tls import cleanup_cert_files, init_custom_certificates
 from app.common.tracing import TraceIdMiddleware
@@ -77,8 +78,10 @@ app = FastAPI(title="NRF Impact Assessor API", lifespan=lifespan)
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException) -> Response:
     request.state.error_detail = exc.detail
-    # Logged by TraceIdMiddleware, never returned.
-    request.state.error_log_facts = getattr(exc, "log_facts", None)
+    if isinstance(exc, LoggedHTTPException):
+        # Logged by TraceIdMiddleware, never returned.
+        request.state.error_log_facts = exc.log_facts
+        request.state.error_log_level = exc.log_level
     return await default_http_exception_handler(request, exc)
 
 

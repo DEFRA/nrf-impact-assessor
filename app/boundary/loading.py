@@ -18,9 +18,11 @@ from pyproj.exceptions import CRSError
 
 from app.boundary.validation import (
     SUPPORTED_CRS,
+    coordinates_look_projected,
     validate_coordinate_range,
     validate_geometry,
 )
+from app.common.errors import LogFacts
 from app.spatial.utils import UnsupportedCRSError, ensure_crs
 
 WGS84 = "EPSG:4326"
@@ -50,6 +52,14 @@ _MAX_ZIP_ENTRIES = 100
 _MAX_ZIP_UNCOMPRESSED_BYTES = 50 * 1024 * 1024
 
 
+class BoundaryFileError(ValueError):
+    """A file that cannot be read, its message being the failure code.
+
+    Only these reach a caller as a code: any other error out of a library
+    carries a message of its own, which must not be returned or logged as one.
+    """
+
+
 class BoundaryRejectedError(Exception):
     """A boundary that cannot be used, for each endpoint to report in its own way.
 
@@ -76,10 +86,10 @@ class BoundaryRejectedError(Exception):
         self.code = code
         self.rejected_gdf = rejected_gdf
         self.exterior_was_unclosed = exterior_was_unclosed
-        self.facts: dict[str, str | int | bool] = {}
+        self.facts: LogFacts = {}
 
 
-def describe_boundary(gdf: gpd.GeoDataFrame) -> dict[str, str | int | bool]:
+def describe_boundary(gdf: gpd.GeoDataFrame) -> LogFacts:
     """Describe a boundary's shape for the logs, without saying where it is.
 
     A boundary marks a real site, often before its planning application is
@@ -114,7 +124,7 @@ def _validate_extension(filename: str) -> str:
     suffix = Path(filename).suffix.lower()
     if suffix not in _SUPPORTED_EXTENSIONS:
         code = "unsupported_file_type"
-        raise ValueError(code)
+        raise BoundaryFileError(code)
     return suffix
 
 
@@ -129,7 +139,7 @@ def _write_to_temp(content: bytes, tmpdir: Path, suffix: str) -> Path:
         return Path(tmp.name)
 
 
-def _member(node: object, key: str) -> object:
+def _case_insensitive_member(node: object, key: str) -> object:
     """A JSON object's member, looked up without regard to case, as GDAL does.
 
     Raises:
@@ -156,14 +166,14 @@ def _declared_crs_name(document: object) -> str | None:
     returned here as "EPSG:27700". Like GDAL, it ignores the case of keys and
     of the type, and takes a code of 27700.0 for 27700.
     """
-    crs = _member(document, "crs")
-    properties = _member(crs, "properties")
+    crs = _case_insensitive_member(document, "crs")
+    properties = _case_insensitive_member(crs, "properties")
     if not isinstance(properties, dict):
         return None
-    crs_type = _member(crs, "type")
+    crs_type = _case_insensitive_member(crs, "type")
     if isinstance(crs_type, str) and crs_type.lower() == "epsg":
-        return _epsg_code_name(_member(properties, "code"))
-    name = _member(properties, "name")
+        return _epsg_code_name(_case_insensitive_member(properties, "code"))
+    name = _case_insensitive_member(properties, "name")
     return name if isinstance(name, str) else None
 
 
@@ -192,10 +202,40 @@ def _horizontal_crs(crs: CRS) -> CRS:
     return crs_2d
 
 
-def _check_declared_geojson_crs(
-    content: bytes, ext: str, facts: dict[str, str | int | bool]
-) -> None:
-    """Reject a GeoJSON/JSON file that declares an unresolvable CRS.
+def _parse_geojson(content: bytes, ext: str) -> object | None:
+    """Parse a GeoJSON/JSON upload once, for every check that reads its JSON.
+
+    Returns None for any other format, and for text that is not JSON at all:
+    GDAL rejects that itself. The raw JSON has not been vetted, so a number too
+    long to parse or nesting too deep raises `ValueError` or `RecursionError`
+    for the caller to report as unreadable.
+    """
+    if ext not in _GEOJSON_EXTENSIONS:
+        return None
+    try:
+        return json.loads(content)
+    except json.JSONDecodeError, UnicodeDecodeError:
+        return None
+
+
+def _crs_member_label(value: object) -> str:
+    """Name what one `crs` member declares, for the logs, as `_crs_label` does."""
+    if value is None:
+        return "null"
+    try:
+        name = _declared_crs_name({"crs": value})
+    except UnsupportedCRSError:
+        return "conflicting"
+    if name is None:
+        return "undeclared"
+    try:
+        return _crs_label(CRS(name))
+    except CRSError:
+        return "unrecognised"
+
+
+def _check_declared_geojson_crs(document: object | None, facts: LogFacts) -> bool:
+    """Reject a GeoJSON/JSON document that declares an unresolvable CRS.
 
     GDAL honours a valid, resolvable "crs" member on read, but when the
     declared CRS name can't be resolved at all (e.g. an EPSG code that
@@ -207,24 +247,35 @@ def _check_declared_geojson_crs(
     handing the file to geopandas, so an unresolvable CRS is rejected with
     the correct CRS error instead.
 
+    Args:
+        document: The parsed JSON, or None if there is none to check.
+        facts: Collects what is learnt of the declared CRS, for the logs.
+
+    Returns:
+        Whether the document declares its CRS. Without a `crs` member GDAL
+        reads the coordinates as WGS84, as RFC 7946 says, so the CRS is assumed
+        rather than known.
+
     Raises:
         UnsupportedCRSError: If a declared CRS is present but unrecognised
             or not in SUPPORTED_CRS.
     """
-    if ext not in _GEOJSON_EXTENSIONS:
-        return
+    if document is None:
+        return False
 
-    try:
-        document = json.loads(content)
-    except json.JSONDecodeError, UnicodeDecodeError:
-        return
     try:
         crs_name = _declared_crs_name(document)
     except UnsupportedCRSError:
         facts["crs"] = "conflicting"
+        # Say what each of the clashing members declares, never what they hold.
+        facts["crs_declared"] = ",".join(
+            _crs_member_label(value)
+            for name, value in document.items()
+            if name.lower() == "crs"
+        )
         raise
     if crs_name is None:
-        return
+        return False
 
     try:
         crs = CRS(crs_name)
@@ -243,20 +294,7 @@ def _check_declared_geojson_crs(
     if epsg is not None and epsg not in SUPPORTED_CRS:
         msg = f"Unsupported coordinate reference system: EPSG:{epsg}"
         raise UnsupportedCRSError(msg)
-
-
-def _geojson_declares_crs(content: bytes) -> bool:
-    """Whether a GeoJSON document declares its CRS in a `crs` member.
-
-    Without one GDAL reads the coordinates as WGS84, as RFC 7946 says, so the
-    CRS is assumed rather than known. Unreadable JSON counts as undeclared:
-    GDAL rejects it before the answer is used.
-    """
-    try:
-        document = json.loads(content)
-    except RecursionError, ValueError:
-        return False
-    return _declared_crs_name(document) is not None
+    return True
 
 
 def _iter_polygon_geometries(node):
@@ -278,7 +316,9 @@ def _iter_polygon_geometries(node):
         yield node
 
 
-def _close_unclosed_rings(content: bytes, ext: str) -> tuple[bytes, bool]:
+def _close_unclosed_rings(
+    document: object | None, content: bytes
+) -> tuple[bytes, bool]:
     """Close any unclosed ring (exterior or interior/hole) in every Polygon
     geometry in a GeoJSON/JSON file's raw bytes.
 
@@ -296,22 +336,22 @@ def _close_unclosed_rings(content: bytes, ext: str) -> tuple[bytes, bool]:
     built for unclosed_ring can't represent "a hole was unclosed" without
     fabricating a break in an exterior ring that was never actually broken.
 
+    Args:
+        document: The parsed `content`, or None if it is not GeoJSON. Rings
+            are closed in it in place.
+        content: The raw bytes `document` was parsed from.
+
     Returns:
         A (content, exterior_was_unclosed) tuple. `content` reflects any
         ring closures (exterior or interior); `exterior_was_unclosed`
         reflects only the exterior ring.
     """
-    if ext not in _GEOJSON_EXTENSIONS:
-        return content, False
-
-    try:
-        data = json.loads(content)
-    except json.JSONDecodeError, UnicodeDecodeError:
+    if document is None:
         return content, False
 
     any_ring_closed = False
     exterior_was_unclosed = False
-    for polygon in _iter_polygon_geometries(data):
+    for polygon in _iter_polygon_geometries(document):
         for index, ring in enumerate(polygon.get("coordinates") or []):
             if isinstance(ring, list) and len(ring) >= 2 and ring[0] != ring[-1]:
                 ring.append(ring[0])
@@ -322,15 +362,17 @@ def _close_unclosed_rings(content: bytes, ext: str) -> tuple[bytes, bool]:
     if not any_ring_closed:
         return content, False
 
-    return json.dumps(data).encode("utf-8"), exterior_was_unclosed
+    return json.dumps(document).encode("utf-8"), exterior_was_unclosed
 
 
 def _read_geometry(
     content: bytes,
     filename: str,
     tmpdir: Path,
-    facts: dict[str, str | int | bool],
+    facts: LogFacts,
     boundary_filename: str | None = None,
+    *,
+    declares_crs: bool = False,
 ) -> tuple[gpd.GeoDataFrame, bool]:
     """Read a geometry file from uploaded bytes into a GeoDataFrame.
 
@@ -347,46 +389,46 @@ def _read_geometry(
             the parameter is deliberately format-agnostic so future bundled
             formats can flow through the same contract. Ignored for non-zip
             uploads.
+        declares_crs: Whether a GeoJSON upload has a `crs` member, which the
+            caller has already found. A GeoJSON inside a zip is checked here.
 
     Returns:
         The uploaded geometries, and whether their CRS is known rather than
         assumed. Only GeoJSON without a `crs` member is assumed (to be WGS84):
-        KML is WGS84 by definition, and a shapefile's CRS comes from its .prj
-        or is left unset.
+        KML is WGS84 by definition, and a shapefile's CRS comes from its .prj,
+        so one without is unknown rather than assumed.
 
     Raises:
         UnsupportedCRSError: If GeoJSON inside a zip declares a CRS that is
             unrecognised or not supported.
-        ValueError: If the file format is unsupported or unreadable.
+        BoundaryFileError: If the file format is unsupported or unreadable.
     """
     ext = _validate_extension(filename)
 
     try:
         if ext in _GEOJSON_EXTENSIONS:
-            return gpd.read_file(BytesIO(content)), _geojson_declares_crs(content)
+            return gpd.read_file(BytesIO(content)), declares_crs
         if ext == _EXT_KML:
             return gpd.read_file(BytesIO(content), driver="KML"), True
-        if ext == _EXT_ZIP:
-            zip_path = _write_to_temp(content, tmpdir, _EXT_ZIP)
-            read_path = _extract_zip(zip_path, tmpdir, boundary_filename)
-            inner_ext = read_path.suffix.lower()
-            facts["format"] = f"zip:{_FORMAT_LABELS.get(inner_ext, 'other')}"
-            crs_known = True
-            if inner_ext in _GEOJSON_EXTENSIONS:
-                inner_content = read_path.read_bytes()
-                _check_zipped_geojson_crs(inner_content, inner_ext, facts)
-                crs_known = _geojson_declares_crs(inner_content)
-            return gpd.read_file(read_path), crs_known
-    except ValueError:
+        zip_path = _write_to_temp(content, tmpdir, _EXT_ZIP)
+        read_path = _extract_zip(zip_path, tmpdir, boundary_filename)
+        inner_ext = read_path.suffix.lower()
+        facts["format"] = f"zip:{_FORMAT_LABELS.get(inner_ext, 'other')}"
+        if inner_ext in _GEOJSON_EXTENSIONS:
+            inner_declares_crs = _check_zipped_geojson_crs(
+                read_path.read_bytes(), inner_ext, facts
+            )
+            return gpd.read_file(read_path), inner_declares_crs
+        gdf = gpd.read_file(read_path)
+        return gdf, gdf.crs is not None
+    except UnsupportedCRSError, BoundaryFileError:
         raise
     except Exception as e:
         code = "unreadable_geometry_file"
-        raise ValueError(code) from e
+        raise BoundaryFileError(code) from e
 
 
-def _check_zipped_geojson_crs(
-    content: bytes, ext: str, facts: dict[str, str | int | bool]
-) -> None:
+def _check_zipped_geojson_crs(content: bytes, ext: str, facts: LogFacts) -> bool:
     """Check the CRS a zipped GeoJSON declares, as a bare upload's is checked.
 
     The raw JSON has not been vetted, so it fails as a bare upload does: a
@@ -394,17 +436,20 @@ def _check_zipped_geojson_crs(
     makes the file unreadable, rather than leaking Python's message as the
     error code.
 
+    Returns:
+        Whether the GeoJSON declares its CRS.
+
     Raises:
         UnsupportedCRSError: As `_check_declared_geojson_crs`.
-        ValueError: `unreadable_geometry_file`.
+        BoundaryFileError: `unreadable_geometry_file`.
     """
     try:
-        _check_declared_geojson_crs(content, ext, facts)
+        return _check_declared_geojson_crs(_parse_geojson(content, ext), facts)
     except UnsupportedCRSError:
         raise
     except (TypeError, ValueError, RecursionError) as e:
         code = "unreadable_geometry_file"
-        raise ValueError(code) from e
+        raise BoundaryFileError(code) from e
 
 
 def _check_zip_limits(members: list[zipfile.ZipInfo]) -> None:
@@ -421,10 +466,10 @@ def _check_zip_limits(members: list[zipfile.ZipInfo]) -> None:
     """
     if len(members) > _MAX_ZIP_ENTRIES:
         code = "zip_too_many_files"
-        raise ValueError(code)
+        raise BoundaryFileError(code)
     if sum(member.file_size for member in members) > _MAX_ZIP_UNCOMPRESSED_BYTES:
         code = "zip_total_too_large"
-        raise ValueError(code)
+        raise BoundaryFileError(code)
 
 
 def _extract_zip(
@@ -447,7 +492,7 @@ def _extract_zip(
             member_path = (extract_dir / member.filename).resolve()
             if not member_path.is_relative_to(extract_dir.resolve()):
                 code = "zip_unsafe_path"
-                raise ValueError(code)
+                raise BoundaryFileError(code)
         zf.extractall(extract_dir)
 
     if boundary_filename:
@@ -465,7 +510,7 @@ def _extract_zip(
         return kml_files[0]
 
     code = "zip_missing_shapefile"
-    raise ValueError(code)
+    raise BoundaryFileError(code)
 
 
 def _locate_named_entry(extract_dir: Path, boundary_filename: str) -> Path:
@@ -482,12 +527,12 @@ def _locate_named_entry(extract_dir: Path, boundary_filename: str) -> Path:
     ]
     if not candidates:
         code = "boundary_file_not_found_in_zip"
-        raise ValueError(code)
+        raise BoundaryFileError(code)
     # Multiple matches would mean the same filename appears in two different
     # subdirectories — ambiguous, so refuse rather than guess.
     if len(candidates) > 1:
         code = "zip_ambiguous_filename"
-        raise ValueError(code)
+        raise BoundaryFileError(code)
     entry = candidates[0]
     # Shapefiles still need their sibling .dbf / .shx in the same directory.
     if entry.suffix.lower() == ".shp":
@@ -504,7 +549,7 @@ def _check_shapefile_companions(shp_path: Path) -> Path:
     ]
     if missing:
         code = "zip_missing_shapefile_parts"
-        raise ValueError(code)
+        raise BoundaryFileError(code)
     return shp_path
 
 
@@ -545,13 +590,34 @@ def load_boundary(
         BoundaryRejectedError: If the boundary cannot be used. Its `facts` say
             what was learnt of the file first.
     """
+    gdf, _ = load_boundary_with_facts(content, filename, boundary_filename)
+    return gdf
+
+
+def load_boundary_with_facts(
+    content: bytes, filename: str, boundary_filename: str | None = None
+) -> tuple[gpd.GeoDataFrame, LogFacts]:
+    """Read a boundary as `load_boundary` does, with what was learnt of the file.
+
+    A caller that rejects the boundary on grounds of its own can log the facts
+    as they were when the file was read: once loaded, the boundary has lost its
+    format and CRS, and any height.
+
+    Returns:
+        The boundary in British National Grid, and the facts about the file as
+        read. See `describe_boundary`.
+
+    Raises:
+        BoundaryRejectedError: As `load_boundary`.
+    """
     ext = Path(filename).suffix.lower()
-    facts: dict[str, str | int | bool] = {"format": _FORMAT_LABELS.get(ext, "other")}
+    facts: LogFacts = {"format": _FORMAT_LABELS.get(ext, "other")}
     try:
-        return _load_boundary(content, filename, boundary_filename, ext, facts)
+        gdf = _load_boundary(content, filename, boundary_filename, ext, facts)
     except BoundaryRejectedError as rejection:
         rejection.facts = facts
         raise
+    return gdf, facts
 
 
 def _load_boundary(
@@ -559,16 +625,17 @@ def _load_boundary(
     filename: str,
     boundary_filename: str | None,
     ext: str,
-    facts: dict[str, str | int | bool],
+    facts: LogFacts,
 ) -> gpd.GeoDataFrame:
     """Do the work of `load_boundary`, noting in `facts` what it learns."""
 
     # These read the raw JSON before GDAL has vetted it, so anything can turn up:
     # a member of the wrong type, a number too long to parse, or nesting too deep
-    # to walk.
+    # to walk. It is parsed once, for both.
     try:
-        _check_declared_geojson_crs(content, ext, facts)
-        content, exterior_was_unclosed = _close_unclosed_rings(content, ext)
+        document = _parse_geojson(content, ext)
+        declares_crs = _check_declared_geojson_crs(document, facts)
+        content, exterior_was_unclosed = _close_unclosed_rings(document, content)
     except UnsupportedCRSError:
         raise BoundaryRejectedError(422, "unsupported_crs") from None
     except TypeError, ValueError, RecursionError:
@@ -576,23 +643,28 @@ def _load_boundary(
 
     try:
         with tempfile.TemporaryDirectory() as tmpdir:
-            gdf, crs_known = _read_geometry(
-                content, filename, Path(tmpdir), facts, boundary_filename
+            gdf, is_crs_known = _read_geometry(
+                content,
+                filename,
+                Path(tmpdir),
+                facts,
+                boundary_filename,
+                declares_crs=declares_crs,
             )
     except UnsupportedCRSError:
         raise BoundaryRejectedError(422, "unsupported_crs") from None
-    except ValueError as e:
+    except BoundaryFileError as e:
         raise BoundaryRejectedError(400, str(e)) from None
 
     # GDAL reads more forms of the crs member than _declared_crs_name does: any
     # case of its keys, a code of 27700.0. Whatever form it took, a CRS other
     # than WGS84 came from the file, so only WGS84 can have been assumed.
-    crs_known = crs_known or (
+    is_crs_known = is_crs_known or (
         gdf.crs is not None and _horizontal_crs(gdf.crs).to_epsg() != 4326
     )
 
     facts["crs"] = _crs_label(gdf.crs)
-    facts["crs_assumed"] = not crs_known
+    facts["crs_assumed"] = not is_crs_known
     facts.update(describe_boundary(gdf))
 
     gdf = _flatten_to_2d(gdf)
@@ -602,9 +674,11 @@ def _load_boundary(
     # reprojection crash (see validate_coordinate_range).
     coordinate_range_error = validate_coordinate_range(gdf)
     if coordinate_range_error:
-        # Out of range under an assumed WGS84 almost always means projected
-        # coordinates, such as BNG, in a file that does not say so.
-        if not crs_known:
+        # Under an assumed WGS84, coordinates that no degree value could take
+        # are projected ones, such as BNG, in a file that does not say so. A
+        # value just past the range, a longitude of 181, is a slip in a file
+        # that is plainly meant as WGS84, and is reported as such.
+        if not is_crs_known and coordinates_look_projected(gdf):
             raise BoundaryRejectedError(422, "missing_crs")
         raise BoundaryRejectedError(400, coordinate_range_error)
 

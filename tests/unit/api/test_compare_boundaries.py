@@ -84,6 +84,15 @@ class TestBoundariesMatch:
         assert forwards.json() == {"boundariesMatch": expected}
         assert backwards.json() == {"boundariesMatch": expected}
 
+    def test_reads_case_variants_that_agree_as_the_one_crs_they_declare(self, client):
+        original = _bng_rectangle()
+        new = {**original, "CRS": BNG_CRS}
+
+        response = _compare(client, original, new)
+
+        assert response.status_code == 200
+        assert response.json() == {"boundariesMatch": True}
+
     def test_ignores_vertex_order_and_winding(self, client):
         original = _bng_rectangle()
         ring = original["coordinates"][0]
@@ -230,6 +239,17 @@ UNDECLARED_BNG = {
         ]
     ],
 }
+# A slip in degrees in a file that is plainly WGS84, not projected coordinates.
+UNDECLARED_LONGITUDE_181 = {
+    "type": "Polygon",
+    "coordinates": [[[181.0, 52.0], [181.1, 52.0], [181.1, 52.1], [181.0, 52.0]]],
+}
+# GDAL would read the null and drop the declared CRS.
+NULL_BEFORE_DECLARED_CRS = {
+    **_wgs84_square(),
+    "CRS": None,
+    "crs": {"type": "name", "properties": {"name": "EPSG:3857"}},
+}
 OUTSIDE_GREAT_BRITAIN = {
     "type": "Polygon",
     "coordinates": [[[170.0, 10.0], [170.1, 10.0], [170.1, 10.1], [170.0, 10.0]]],
@@ -303,6 +323,18 @@ class TestRejectedBoundaries:
                 id="legacy-epsg-out-of-range",
             ),
             pytest.param(UNDECLARED_BNG, 422, "missing_crs", id="undeclared-bng"),
+            pytest.param(
+                UNDECLARED_LONGITUDE_181,
+                400,
+                "coordinates_out_of_range",
+                id="undeclared-longitude-181",
+            ),
+            pytest.param(
+                NULL_BEFORE_DECLARED_CRS,
+                422,
+                "unsupported_crs",
+                id="null-before-declared-crs",
+            ),
             pytest.param(
                 OUTSIDE_GREAT_BRITAIN,
                 400,
@@ -467,10 +499,11 @@ class TestLogging:
         ]
         assert "multiple_features" in rejection.getMessage()
         assert rejection.getMessage().endswith(
-            "[geometry=Polygon features=2 vertices=10 has_z=False]"
+            "[format=geojson crs=EPSG:4326 crs_assumed=True "
+            "geometry=Polygon features=2 vertices=10 has_z=False]"
         )
 
-    def test_logs_a_malformed_request_as_an_error(self, client, caplog):
+    def test_logs_a_malformed_request_as_a_warning(self, client, caplog):
         with caplog.at_level(logging.INFO):
             response = client.post("/compare-boundaries", content=b"{")
 
@@ -478,7 +511,7 @@ class TestLogging:
         rejections = [
             record for record in caplog.records if record.levelno >= logging.WARNING
         ]
-        assert [record.levelno for record in rejections] == [logging.ERROR]
+        assert [record.levelno for record in rejections] == [logging.WARNING]
 
     @pytest.mark.parametrize(
         "new",

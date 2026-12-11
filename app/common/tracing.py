@@ -8,6 +8,8 @@ from app.config import config
 
 logger = getLogger(__name__)
 
+_CLIENT_ERROR_LOG_LEVELS = frozenset({"warning", "error"})
+
 ctx_trace_id = contextvars.ContextVar("trace_id")
 ctx_request = contextvars.ContextVar("request")
 ctx_response = contextvars.ContextVar("response")
@@ -31,8 +33,12 @@ class TraceIdMiddleware(BaseHTTPMiddleware):
         if response.status_code >= 400:
             level = "warning" if response.status_code < 500 else "error"
             # A route can raise a client error to "error" where its failures
-            # need the attention a 5xx gets.
-            level = getattr(request.state, "error_log_level", level)
+            # need the attention a 5xx gets. It cannot lower a 5xx, and only
+            # the levels below are honoured, so a typo cannot turn a client
+            # error into a 500 here.
+            requested = getattr(request.state, "error_log_level", None)
+            if response.status_code < 500 and requested in _CLIENT_ERROR_LOG_LEVELS:
+                level = requested
             detail = getattr(request.state, "error_detail", None)
             facts = getattr(request.state, "error_log_facts", None)
             msg = "HTTP %d: %s %s" + (" - %s" if detail else "")

@@ -23,6 +23,7 @@ from app.boundary.validation import validate_geometry
 from app.main import app
 from tests.conftest import EDP_NAME
 from tests.unit.api.conftest import _make_geojson_bytes
+from tests.unit.boundary_fixtures import geojson_bytes_of_type, shapefile_zip
 
 
 @pytest.fixture
@@ -101,61 +102,6 @@ def _post_boundary_file(
         files={"geometry_file": (filename, file_buf, content_type)},
         data=data,
     )
-
-
-def _make_geojson_bytes_of_type(geom_type: str, coordinates: list) -> bytes:
-    """Create a minimal GeoJSON FeatureCollection with an arbitrary geometry type."""
-    geojson = {
-        "type": "FeatureCollection",
-        "features": [
-            {
-                "type": "Feature",
-                "geometry": {"type": geom_type, "coordinates": coordinates},
-                "properties": {"name": "test"},
-            }
-        ],
-    }
-    return json.dumps(geojson).encode()
-
-
-def _make_shapefile_zip_without_crs():
-    """Create a zip containing a shapefile with no .prj (no CRS)."""
-    gdf = gpd.GeoDataFrame(
-        {"id": [1]},
-        geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])],
-        crs=None,
-    )
-    with tempfile.TemporaryDirectory() as tmpdir:
-        shp_path = Path(tmpdir) / "no_crs.shp"
-        gdf.to_file(shp_path)
-        for prj in Path(tmpdir).glob("*.prj"):
-            prj.unlink()
-
-        zip_buf = BytesIO()
-        with zipfile.ZipFile(zip_buf, "w") as zf:
-            for f in Path(tmpdir).glob("no_crs.*"):
-                zf.write(f, f.name)
-        zip_buf.seek(0)
-    return zip_buf
-
-
-def _make_shapefile_zip_with_crs(crs: str):
-    """Create a zip containing a shapefile with the given CRS."""
-    gdf = gpd.GeoDataFrame(
-        {"id": [1]},
-        geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])],
-        crs=crs,
-    )
-    with tempfile.TemporaryDirectory() as tmpdir:
-        shp_path = Path(tmpdir) / "boundary.shp"
-        gdf.to_file(shp_path)
-
-        zip_buf = BytesIO()
-        with zipfile.ZipFile(zip_buf, "w") as zf:
-            for f in Path(tmpdir).glob("boundary.*"):
-                zf.write(f, f.name)
-        zip_buf.seek(0)
-    return zip_buf
 
 
 def _make_multi_shapefile_zip() -> BytesIO:
@@ -288,7 +234,7 @@ class TestCheckBoundaryGeoJSON:
 
     def test_shapefile_without_crs_returns_422(self, client):
         """A .shp without a .prj has no CRS — should return 422."""
-        zip_buf = _make_shapefile_zip_without_crs()
+        zip_buf = BytesIO(shapefile_zip())
         response = _post_boundary_file(client, "no_crs.zip", zip_buf, "application/zip")
 
         assert response.status_code == 422
@@ -467,7 +413,7 @@ class TestCheckBoundaryGeometryValidation:
         """A boundary must enclose an area, so a LineString is rejected —
         even one whose first and last points coincide. A closed ring is not
         a Polygon, and the downstream area/hole checks are undefined for it."""
-        content = _make_geojson_bytes_of_type(
+        content = geojson_bytes_of_type(
             "LineString", [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]
         )
         response = _post_boundary(client, "line.geojson", content)
@@ -491,7 +437,7 @@ class TestCheckBoundaryGeometryValidation:
 
     def test_missing_crs_returns_422(self, client):
         """A shapefile with no CRS defined should return a missing_crs code."""
-        zip_buf = _make_shapefile_zip_without_crs()
+        zip_buf = BytesIO(shapefile_zip())
         response = _post_boundary_file(client, "no_crs.zip", zip_buf, "application/zip")
 
         assert response.status_code == 422
@@ -717,7 +663,7 @@ class TestCheckBoundaryUnsupportedCRS:
 
     def test_unsupported_crs_in_shapefile_returns_422(self, client):
         """Shapefile with an unsupported CRS should be rejected."""
-        zip_buf = _make_shapefile_zip_with_crs("EPSG:3857")
+        zip_buf = BytesIO(shapefile_zip(crs="EPSG:3857"))
         response = _post_boundary_file(
             client, "mercator.zip", zip_buf, "application/zip"
         )
@@ -1754,7 +1700,10 @@ class TestZipContents:
 
 
 class TestRejectionLogging:
-    """A rejected boundary is logged as an error, not the usual 4xx warning."""
+    """A rejected boundary is logged as an error, not the usual 4xx warning.
+
+    Other client faults, such as an oversized or malformed request, stay warnings.
+    """
 
     @staticmethod
     def _logged_levels(caplog):
@@ -1780,7 +1729,7 @@ class TestRejectionLogging:
         assert response.status_code == status_code
         assert self._logged_levels(caplog) == [logging.ERROR]
 
-    def test_logs_an_oversized_file_as_an_error(self, client, caplog):
+    def test_logs_an_oversized_file_as_a_warning(self, client, caplog):
         from app.boundary.router import _max_upload_bytes
 
         content = b"x" * (_max_upload_bytes + 1)
@@ -1788,10 +1737,10 @@ class TestRejectionLogging:
             response = _post_boundary(client, "huge.geojson", content)
 
         assert response.status_code == 413
-        assert self._logged_levels(caplog) == [logging.ERROR]
+        assert self._logged_levels(caplog) == [logging.WARNING]
 
     def test_logs_a_missing_crs_as_an_error(self, client, caplog):
-        zip_buf = _make_shapefile_zip_without_crs()
+        zip_buf = BytesIO(shapefile_zip())
         with caplog.at_level(logging.INFO):
             response = _post_boundary_file(
                 client, "no_crs.zip", zip_buf, "application/zip"
@@ -1858,8 +1807,7 @@ class TestRejectionLogging:
         assert message.endswith("- unsupported_crs [format=geojson crs=unrecognised]")
         assert "caller text" not in message
 
-    def test_logs_an_unparseable_multipart_body_as_an_error(self, client, caplog):
-        # FastAPI rejects this before it runs any route dependency.
+    def test_logs_an_unparseable_multipart_body_as_a_warning(self, client, caplog):
         with caplog.at_level(logging.INFO):
             response = client.post(
                 "/check-boundary",
@@ -1868,11 +1816,31 @@ class TestRejectionLogging:
             )
 
         assert response.status_code == 400
-        assert self._logged_levels(caplog) == [logging.ERROR]
+        assert self._logged_levels(caplog) == [logging.WARNING]
 
-    def test_logs_a_request_without_a_file_as_an_error(self, client, caplog):
+    def test_logs_a_request_without_a_file_as_a_warning(self, client, caplog):
         with caplog.at_level(logging.INFO):
             response = client.post("/check-boundary")
 
         assert response.status_code == 422
+        assert self._logged_levels(caplog) == [logging.WARNING]
+
+    def test_logs_a_conflicting_crs_with_what_each_member_declares(
+        self, client, caplog
+    ):
+        geojson = json.loads(_make_geojson_bytes())
+        geojson.pop("crs", None)
+        geojson["CRS"] = None
+        geojson["crs"] = {"type": "name", "properties": {"name": "EPSG:3857"}}
+        with caplog.at_level(logging.INFO):
+            response = _post_boundary(
+                client, "site.geojson", json.dumps(geojson).encode()
+            )
+
+        assert response.status_code == 422
+        message = self._logged_message(caplog)
+        assert message.endswith(
+            "- unsupported_crs [format=geojson crs=conflicting "
+            "crs_declared=null,EPSG:3857]"
+        )
         assert self._logged_levels(caplog) == [logging.ERROR]
