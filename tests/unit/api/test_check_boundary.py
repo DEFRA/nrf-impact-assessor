@@ -1,6 +1,7 @@
 """Tests for the POST /check-boundary endpoint."""
 
 import json
+import logging
 import tempfile
 import zipfile
 from io import BytesIO
@@ -22,6 +23,7 @@ from app.boundary.validation import validate_geometry
 from app.main import app
 from tests.conftest import EDP_NAME
 from tests.unit.api.conftest import _make_geojson_bytes
+from tests.unit.boundary_fixtures import geojson_bytes_of_type, shapefile_zip
 
 
 @pytest.fixture
@@ -100,61 +102,6 @@ def _post_boundary_file(
         files={"geometry_file": (filename, file_buf, content_type)},
         data=data,
     )
-
-
-def _make_geojson_bytes_of_type(geom_type: str, coordinates: list) -> bytes:
-    """Create a minimal GeoJSON FeatureCollection with an arbitrary geometry type."""
-    geojson = {
-        "type": "FeatureCollection",
-        "features": [
-            {
-                "type": "Feature",
-                "geometry": {"type": geom_type, "coordinates": coordinates},
-                "properties": {"name": "test"},
-            }
-        ],
-    }
-    return json.dumps(geojson).encode()
-
-
-def _make_shapefile_zip_without_crs():
-    """Create a zip containing a shapefile with no .prj (no CRS)."""
-    gdf = gpd.GeoDataFrame(
-        {"id": [1]},
-        geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])],
-        crs=None,
-    )
-    with tempfile.TemporaryDirectory() as tmpdir:
-        shp_path = Path(tmpdir) / "no_crs.shp"
-        gdf.to_file(shp_path)
-        for prj in Path(tmpdir).glob("*.prj"):
-            prj.unlink()
-
-        zip_buf = BytesIO()
-        with zipfile.ZipFile(zip_buf, "w") as zf:
-            for f in Path(tmpdir).glob("no_crs.*"):
-                zf.write(f, f.name)
-        zip_buf.seek(0)
-    return zip_buf
-
-
-def _make_shapefile_zip_with_crs(crs: str):
-    """Create a zip containing a shapefile with the given CRS."""
-    gdf = gpd.GeoDataFrame(
-        {"id": [1]},
-        geometry=[Polygon([(0, 0), (1, 0), (1, 1), (0, 1)])],
-        crs=crs,
-    )
-    with tempfile.TemporaryDirectory() as tmpdir:
-        shp_path = Path(tmpdir) / "boundary.shp"
-        gdf.to_file(shp_path)
-
-        zip_buf = BytesIO()
-        with zipfile.ZipFile(zip_buf, "w") as zf:
-            for f in Path(tmpdir).glob("boundary.*"):
-                zf.write(f, f.name)
-        zip_buf.seek(0)
-    return zip_buf
 
 
 def _make_multi_shapefile_zip() -> BytesIO:
@@ -287,7 +234,7 @@ class TestCheckBoundaryGeoJSON:
 
     def test_shapefile_without_crs_returns_422(self, client):
         """A .shp without a .prj has no CRS — should return 422."""
-        zip_buf = _make_shapefile_zip_without_crs()
+        zip_buf = BytesIO(shapefile_zip())
         response = _post_boundary_file(client, "no_crs.zip", zip_buf, "application/zip")
 
         assert response.status_code == 422
@@ -466,7 +413,7 @@ class TestCheckBoundaryGeometryValidation:
         """A boundary must enclose an area, so a LineString is rejected —
         even one whose first and last points coincide. A closed ring is not
         a Polygon, and the downstream area/hole checks are undefined for it."""
-        content = _make_geojson_bytes_of_type(
+        content = geojson_bytes_of_type(
             "LineString", [[0, 0], [1, 0], [1, 1], [0, 1], [0, 0]]
         )
         response = _post_boundary(client, "line.geojson", content)
@@ -490,7 +437,7 @@ class TestCheckBoundaryGeometryValidation:
 
     def test_missing_crs_returns_422(self, client):
         """A shapefile with no CRS defined should return a missing_crs code."""
-        zip_buf = _make_shapefile_zip_without_crs()
+        zip_buf = BytesIO(shapefile_zip())
         response = _post_boundary_file(client, "no_crs.zip", zip_buf, "application/zip")
 
         assert response.status_code == 422
@@ -541,6 +488,170 @@ class TestCheckBoundaryUnsupportedCRS:
         assert response.status_code == 200
         assert response.json()["error"] is None
 
+    @patch("app.boundary.router._find_intersecting_edps", _mock_no_edp_intersections)
+    @pytest.mark.parametrize("in_a_zip", [False, True], ids=["bare", "zipped"])
+    def test_3d_wgs84_geojson_is_accepted(self, client, in_a_zip):
+        """EPSG:4979 is WGS84 with a height, which is dropped, so it is judged
+        as EPSG:4326 whether the GeoJSON comes on its own or in a zip."""
+        content = _make_geojson_bytes(
+            coordinates=[[[*point, 0.0] for point in _WGS84_SQUARE]],
+            crs="urn:ogc:def:crs:EPSG::4979",
+        )
+        if in_a_zip:
+            response = _post_boundary_file(
+                client,
+                "site.zip",
+                _zip_of({"site.geojson": content}),
+                "application/zip",
+            )
+        else:
+            response = _post_boundary(client, "site.geojson", content)
+
+        assert response.status_code == 200
+        ring = response.json()["boundaryGeometryWgs84"]["coordinates"][0]
+        assert all(len(point) == 2 for point in ring)
+
+    @patch("app.boundary.router._find_intersecting_edps", _mock_no_edp_intersections)
+    def test_3d_crs84_geojson_is_accepted(self, client):
+        """Without its height OGC:CRS84h is OGC:CRS84, which is accepted."""
+        content = _make_geojson_bytes(
+            coordinates=[[[*point, 0.0] for point in _WGS84_SQUARE]],
+            crs="urn:ogc:def:crs:OGC::CRS84h",
+        )
+        response = _post_boundary(client, "site.geojson", content)
+
+        assert response.status_code == 200
+        ring = response.json()["boundaryGeometryWgs84"]["coordinates"][0]
+        assert ring[0] == pytest.approx(_WGS84_SQUARE[0])
+
+    def test_3d_crs84_out_of_range_longitude_returns_400(self, client):
+        content = _make_geojson_bytes(
+            coordinates=[[[181, 0, 0], [182, 0, 0], [182, 1, 0], [181, 0, 0]]],
+            crs="urn:ogc:def:crs:OGC::CRS84h",
+        )
+        response = _post_boundary(client, "site.geojson", content)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "coordinates_out_of_range"
+
+    @pytest.mark.parametrize(
+        "crs",
+        ["urn:ogc:def:crs:EPSG::3857", "urn:ogc:def:crs:EPSG::99999"],
+        ids=["unsupported", "unresolvable"],
+    )
+    def test_unsupported_crs_in_zipped_geojson_returns_422(self, client, crs):
+        content = _make_geojson_bytes(crs=crs)
+        response = _post_boundary_file(
+            client, "site.zip", _zip_of({"site.geojson": content}), "application/zip"
+        )
+
+        assert response.status_code == 422
+        assert response.json()["error"] == "unsupported_crs"
+
+    @pytest.mark.parametrize(
+        "crs_member",
+        [
+            {"CRS": {"type": "name", "properties": {"name": "EPSG:99999"}}},
+            {"Crs": {"TYPE": "Name", "Properties": {"NAME": "EPSG:99999"}}},
+        ],
+        ids=["uppercase-member", "mixed-case-keys"],
+    )
+    def test_unresolvable_crs_in_any_form_returns_422(self, client, crs_member):
+        """GDAL reads these as WGS84 when it cannot resolve the name, so the
+        loader must reject them itself."""
+        geojson = json.loads(_make_geojson_bytes())
+        geojson.update(crs_member)
+        response = _post_boundary(client, "site.geojson", json.dumps(geojson).encode())
+
+        assert response.status_code == 422
+        assert response.json()["error"] == "unsupported_crs"
+
+    @pytest.mark.parametrize(
+        "crs_members",
+        [
+            {
+                "CRS": None,
+                "crs": {"type": "name", "properties": {"name": "EPSG:3857"}},
+            },
+            {
+                "crs": {
+                    "type": "name",
+                    "properties": {"name": "EPSG:4326", "NAME": "EPSG:3857"},
+                }
+            },
+        ],
+        ids=["null-before-declared", "conflicting-names"],
+    )
+    @pytest.mark.parametrize("in_a_zip", [False, True], ids=["bare", "zipped"])
+    def test_conflicting_case_variants_return_422(self, client, crs_members, in_a_zip):
+        """A declared CRS must not be hidden behind a case variant of its key."""
+        geojson = json.loads(_make_geojson_bytes())
+        geojson.pop("crs", None)
+        geojson.update(crs_members)
+        content = json.dumps(geojson).encode()
+        if in_a_zip:
+            response = _post_boundary_file(
+                client,
+                "site.zip",
+                _zip_of({"site.geojson": content}),
+                "application/zip",
+            )
+        else:
+            response = _post_boundary(client, "site.geojson", content)
+
+        assert response.status_code == 422
+        assert response.json()["error"] == "unsupported_crs"
+
+    def test_matching_case_variants_are_read_as_declared(self, client):
+        """Case variants that agree are no conflict: the CRS they name is read,
+        so projected coordinates outside England fail the range check."""
+        geojson = json.loads(
+            _make_geojson_bytes(
+                coordinates=[
+                    [
+                        [900000, 100000],
+                        [900100, 100000],
+                        [900100, 100100],
+                        [900000, 100000],
+                    ]
+                ]
+            )
+        )
+        declared = {"type": "name", "properties": {"name": "EPSG:27700"}}
+        geojson["crs"] = declared
+        geojson["CRS"] = declared
+        response = _post_boundary(client, "site.geojson", json.dumps(geojson).encode())
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "coordinates_out_of_range"
+
+    def test_unsupported_legacy_epsg_declaration_returns_422(self, client):
+        geojson = json.loads(_make_geojson_bytes())
+        geojson["crs"] = {"type": "EPSG", "properties": {"code": 3857}}
+        response = _post_boundary(client, "site.geojson", json.dumps(geojson).encode())
+
+        assert response.status_code == 422
+        assert response.json()["error"] == "unsupported_crs"
+
+    @pytest.mark.parametrize("in_a_zip", [False, True], ids=["bare", "zipped"])
+    def test_a_number_too_long_to_parse_is_unreadable(self, client, in_a_zip):
+        """Python's own message must not become the error code."""
+        content = _make_geojson_bytes().replace(
+            b'"name": "test"', b'"name": ' + b"9" * 5000
+        )
+        if in_a_zip:
+            response = _post_boundary_file(
+                client,
+                "site.zip",
+                _zip_of({"site.geojson": content}),
+                "application/zip",
+            )
+        else:
+            response = _post_boundary(client, "site.geojson", content)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "unreadable_geometry_file"
+
     def test_undecodable_geojson_content_returns_400(self, client):
         """Content that isn't valid UTF-8 must fall through to the existing
         unreadable_geometry_file handling rather than raising an unhandled
@@ -552,7 +663,7 @@ class TestCheckBoundaryUnsupportedCRS:
 
     def test_unsupported_crs_in_shapefile_returns_422(self, client):
         """Shapefile with an unsupported CRS should be rejected."""
-        zip_buf = _make_shapefile_zip_with_crs("EPSG:3857")
+        zip_buf = BytesIO(shapefile_zip(crs="EPSG:3857"))
         response = _post_boundary_file(
             client, "mercator.zip", zip_buf, "application/zip"
         )
@@ -602,10 +713,11 @@ class TestCheckBoundaryCoordinateRange:
     """
 
     def test_wgs84_out_of_range_longitude_returns_400(self, client):
-        """A WGS84 polygon with a longitude outside [-180, 180] is rejected
-        before any reprojection is attempted."""
+        """A declared-WGS84 polygon with a longitude outside [-180, 180] is
+        rejected before any reprojection is attempted."""
         content = _make_geojson_bytes(
-            coordinates=[[[181, 0], [182, 0], [182, 1], [181, 1], [181, 0]]]
+            coordinates=[[[181, 0], [182, 0], [182, 1], [181, 1], [181, 0]]],
+            crs="urn:ogc:def:crs:EPSG::4326",
         )
         response = _post_boundary(client, "out-of-range-lon.geojson", content)
 
@@ -613,10 +725,11 @@ class TestCheckBoundaryCoordinateRange:
         assert response.json()["error"] == "coordinates_out_of_range"
 
     def test_wgs84_out_of_range_latitude_returns_400(self, client):
-        """A WGS84 polygon with a latitude outside [-90, 90] is rejected
-        before any reprojection is attempted."""
+        """A declared-WGS84 polygon with a latitude outside [-90, 90] is
+        rejected before any reprojection is attempted."""
         content = _make_geojson_bytes(
-            coordinates=[[[0, 91], [1, 91], [1, 92], [0, 92], [0, 91]]]
+            coordinates=[[[0, 91], [1, 91], [1, 92], [0, 92], [0, 91]]],
+            crs="urn:ogc:def:crs:EPSG::4326",
         )
         response = _post_boundary(client, "out-of-range-lat.geojson", content)
 
@@ -639,6 +752,124 @@ class TestCheckBoundaryCoordinateRange:
             crs="urn:ogc:def:crs:EPSG::27700",
         )
         response = _post_boundary(client, "out-of-range-bng.geojson", content)
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "coordinates_out_of_range"
+
+    def test_bng_coordinates_without_a_crs_return_missing_crs(self, client):
+        """GeoJSON with no `crs` member is read as WGS84, as RFC 7946 says. BNG
+        eastings and northings then land far outside WGS84's range, and the
+        real fault is the undeclared CRS, not where the boundary lies."""
+        content = _make_geojson_bytes(coordinates=_BNG_COORDINATES)
+        response = _post_boundary(client, "bng-no-crs.geojson", content)
+
+        assert response.status_code == 422
+        assert response.json()["error"] == "missing_crs"
+
+    def test_bng_coordinates_without_a_crs_in_a_zip_return_missing_crs(self, client):
+        zip_buf = _zip_of(
+            {"site.geojson": _make_geojson_bytes(coordinates=_BNG_COORDINATES)}
+        )
+        response = _post_boundary_file(
+            client,
+            "site.zip",
+            zip_buf,
+            "application/zip",
+            boundary_filename="site.geojson",
+        )
+
+        assert response.status_code == 422
+        assert response.json()["error"] == "missing_crs"
+
+    @pytest.mark.parametrize(
+        ("crs_type", "code"),
+        [("EPSG", 4326), ("EPSG", "4326"), ("epsg", 4326)],
+        ids=["number", "string", "lowercase-type"],
+    )
+    def test_legacy_epsg_declaration_counts_as_a_known_crs(
+        self, client, crs_type, code
+    ):
+        """GDAL honours the older {"type": "EPSG"} form of the crs member, so
+        out-of-range coordinates under it are out of range, not undeclared."""
+        geojson = json.loads(
+            _make_geojson_bytes(
+                coordinates=[[[181, 0], [182, 0], [182, 1], [181, 1], [181, 0]]]
+            )
+        )
+        geojson["crs"] = {"type": crs_type, "properties": {"code": code}}
+        response = _post_boundary(client, "site.geojson", json.dumps(geojson).encode())
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "coordinates_out_of_range"
+
+    @pytest.mark.parametrize(
+        "crs_member",
+        [
+            {"CRS": {"type": "name", "properties": {"name": "EPSG:27700"}}},
+            {"crs": {"type": "EPSG", "properties": {"code": 27700.0}}},
+        ],
+        ids=["uppercase-member", "float-code"],
+    )
+    def test_a_crs_gdal_reads_counts_as_known(self, client, crs_member):
+        """GDAL reads more forms of the crs member than the loader parses, so
+        a projected CRS that GDAL resolved was declared, whatever its form."""
+        geojson = json.loads(
+            _make_geojson_bytes(
+                coordinates=[
+                    [
+                        [900000, 100000],
+                        [900100, 100000],
+                        [900100, 100100],
+                        [900000, 100000],
+                    ]
+                ]
+            )
+        )
+        geojson.update(crs_member)
+        response = _post_boundary(client, "site.geojson", json.dumps(geojson).encode())
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "coordinates_out_of_range"
+
+    @pytest.mark.parametrize(
+        "crs_member",
+        [
+            {"CRS": {"type": "name", "properties": {"name": "EPSG:4326"}}},
+            {"Crs": {"TYPE": "Name", "Properties": {"NAME": "EPSG:4326"}}},
+            {"crs": {"type": "EPSG", "properties": {"code": 4326.0}}},
+        ],
+        ids=["uppercase-member", "mixed-case-keys", "float-code"],
+    )
+    def test_wgs84_declared_in_any_form_gdal_reads_counts_as_known(
+        self, client, crs_member
+    ):
+        """GDAL gives EPSG:4326 whether WGS84 was declared or assumed, so the
+        loader must read each form of the declaration that GDAL does."""
+        geojson = json.loads(
+            _make_geojson_bytes(
+                coordinates=[[[181, 0], [182, 0], [182, 1], [181, 1], [181, 0]]]
+            )
+        )
+        geojson.update(crs_member)
+        response = _post_boundary(client, "site.geojson", json.dumps(geojson).encode())
+
+        assert response.status_code == 400
+        assert response.json()["error"] == "coordinates_out_of_range"
+
+    def test_kml_out_of_range_longitude_returns_400(self, client):
+        """KML is always WGS84, so its CRS is known and an out-of-range
+        longitude is reported as such."""
+        kml = (
+            b'<?xml version="1.0" encoding="UTF-8"?>'
+            b'<kml xmlns="http://www.opengis.net/kml/2.2"><Placemark><Polygon>'
+            b"<outerBoundaryIs><LinearRing><coordinates>"
+            b"181,0 182,0 182,1 181,1 181,0"
+            b"</coordinates></LinearRing></outerBoundaryIs>"
+            b"</Polygon></Placemark></kml>"
+        )
+        response = _post_boundary(
+            client, "site.kml", kml, "application/vnd.google-earth.kml+xml"
+        )
 
         assert response.status_code == 400
         assert response.json()["error"] == "coordinates_out_of_range"
@@ -1207,6 +1438,13 @@ _KML_SQUARE = (
     b"</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>"
     b"</Document></kml>"
 )
+_KML_SQUARE_WITH_HEIGHTS = (
+    b'<?xml version="1.0"?><kml xmlns="http://www.opengis.net/kml/2.2"><Document>'
+    b"<Placemark><Polygon><outerBoundaryIs><LinearRing><coordinates>"
+    b"1.0,52.0,0 1.001,52.0,0 1.001,52.001,0 1.0,52.001,0 1.0,52.0,0"
+    b"</coordinates></LinearRing></outerBoundaryIs></Polygon></Placemark>"
+    b"</Document></kml>"
+)
 
 
 def _zip_of(entries: dict[str, str | bytes]) -> BytesIO:
@@ -1311,6 +1549,21 @@ class TestUnusualGeoJson:
 
         assert response.status_code == 200
         assert response.json()["boundaryMetadata"]["area"]["hectares"] > 0
+
+    @patch("app.boundary.router._find_intersecting_edps", _mock_no_edp_intersections)
+    def test_kml_heights_are_dropped(self, client):
+        # The WGS84 geometry is sent back later to /compare-boundaries, which
+        # rejects 3D GeoJSON as EPSG:4979.
+        response = _post_boundary_file(
+            client,
+            "site.kml",
+            BytesIO(_KML_SQUARE_WITH_HEIGHTS),
+            "application/vnd.google-earth.kml+xml",
+        )
+
+        assert response.status_code == 200
+        ring = response.json()["boundaryGeometryWgs84"]["coordinates"][0]
+        assert all(len(point) == 2 for point in ring)
 
 
 class TestMalformedGeoJson:
@@ -1444,3 +1697,150 @@ class TestZipContents:
 
         assert response.status_code == 400
         assert response.json()["error"] == "zip_ambiguous_filename"
+
+
+class TestRejectionLogging:
+    """A rejected boundary is logged as an error, not the usual 4xx warning.
+
+    Other client faults, such as an oversized or malformed request, stay warnings.
+    """
+
+    @staticmethod
+    def _logged_levels(caplog):
+        return [
+            record.levelno
+            for record in caplog.records
+            if record.name == "app.common.tracing"
+        ]
+
+    @pytest.mark.parametrize(
+        ("filename", "content", "status_code"),
+        [
+            ("bad.geojson", b"not valid json", 400),
+            ("data.csv", b"col1,col2\n1,2", 400),
+        ],
+    )
+    def test_logs_a_rejected_file_as_an_error(
+        self, client, caplog, filename, content, status_code
+    ):
+        with caplog.at_level(logging.INFO):
+            response = _post_boundary(client, filename, content)
+
+        assert response.status_code == status_code
+        assert self._logged_levels(caplog) == [logging.ERROR]
+
+    def test_logs_an_oversized_file_as_a_warning(self, client, caplog):
+        from app.boundary.router import _max_upload_bytes
+
+        content = b"x" * (_max_upload_bytes + 1)
+        with caplog.at_level(logging.INFO):
+            response = _post_boundary(client, "huge.geojson", content)
+
+        assert response.status_code == 413
+        assert self._logged_levels(caplog) == [logging.WARNING]
+
+    def test_logs_a_missing_crs_as_an_error(self, client, caplog):
+        zip_buf = BytesIO(shapefile_zip())
+        with caplog.at_level(logging.INFO):
+            response = _post_boundary_file(
+                client, "no_crs.zip", zip_buf, "application/zip"
+            )
+
+        assert response.status_code == 422
+        assert self._logged_levels(caplog) == [logging.ERROR]
+
+    @staticmethod
+    def _logged_message(caplog):
+        [message] = [
+            record.getMessage()
+            for record in caplog.records
+            if record.name == "app.common.tracing"
+        ]
+        return message
+
+    def test_logs_the_code_and_what_was_read_but_no_coordinates(self, client, caplog):
+        content = _make_geojson_bytes(coordinates=_BNG_COORDINATES)
+        with caplog.at_level(logging.INFO):
+            _post_boundary(client, "bng-no-crs.geojson", content)
+
+        message = self._logged_message(caplog)
+        assert message.endswith(
+            "- missing_crs [format=geojson crs=EPSG:4326 crs_assumed=True "
+            "geometry=Polygon features=1 vertices=5 has_z=False]"
+        )
+        easting = str(_BNG_COORDINATES[0][0][0])
+        assert easting not in message
+
+    def test_logs_a_rejected_crs_by_its_code_in_a_zip(self, client, caplog):
+        content = _make_geojson_bytes(crs="urn:ogc:def:crs:EPSG::3857")
+        zip_buf = _zip_of({"site.geojson": content})
+        with caplog.at_level(logging.INFO):
+            _post_boundary_file(client, "site.zip", zip_buf, "application/zip")
+
+        assert self._logged_message(caplog).endswith(
+            "- unsupported_crs [format=zip:geojson crs=EPSG:3857]"
+        )
+
+    def test_never_logs_an_unknown_suffix_from_a_zip(self, client, caplog):
+        zip_buf = _zip_of(
+            {"plan.private-project": _make_geojson_bytes(coordinates=_BNG_COORDINATES)}
+        )
+        with caplog.at_level(logging.INFO):
+            _post_boundary_file(
+                client,
+                "site.zip",
+                zip_buf,
+                "application/zip",
+                boundary_filename="plan.private-project",
+            )
+
+        message = self._logged_message(caplog)
+        assert "format=zip:other" in message
+        assert "private-project" not in message
+
+    def test_never_logs_the_declared_crs_text(self, client, caplog):
+        content = _make_geojson_bytes(crs="not a crs but some caller text")
+        with caplog.at_level(logging.INFO):
+            _post_boundary(client, "site.geojson", content)
+
+        message = self._logged_message(caplog)
+        assert message.endswith("- unsupported_crs [format=geojson crs=unrecognised]")
+        assert "caller text" not in message
+
+    def test_logs_an_unparseable_multipart_body_as_a_warning(self, client, caplog):
+        with caplog.at_level(logging.INFO):
+            response = client.post(
+                "/check-boundary",
+                content=b"x",
+                headers={"Content-Type": "multipart/form-data"},
+            )
+
+        assert response.status_code == 400
+        assert self._logged_levels(caplog) == [logging.WARNING]
+
+    def test_logs_a_request_without_a_file_as_a_warning(self, client, caplog):
+        with caplog.at_level(logging.INFO):
+            response = client.post("/check-boundary")
+
+        assert response.status_code == 422
+        assert self._logged_levels(caplog) == [logging.WARNING]
+
+    def test_logs_a_conflicting_crs_with_what_each_member_declares(
+        self, client, caplog
+    ):
+        geojson = json.loads(_make_geojson_bytes())
+        geojson.pop("crs", None)
+        geojson["CRS"] = None
+        geojson["crs"] = {"type": "name", "properties": {"name": "EPSG:3857"}}
+        with caplog.at_level(logging.INFO):
+            response = _post_boundary(
+                client, "site.geojson", json.dumps(geojson).encode()
+            )
+
+        assert response.status_code == 422
+        message = self._logged_message(caplog)
+        assert message.endswith(
+            "- unsupported_crs [format=geojson crs=conflicting "
+            "crs_declared=null,EPSG:3857]"
+        )
+        assert self._logged_levels(caplog) == [logging.ERROR]
