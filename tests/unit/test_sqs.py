@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.aws.sqs import SQSClient
-from tests.conftest import EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME
 
 # -- Fixtures --
 
@@ -32,7 +32,7 @@ _INNER_JOB = {
                 ]
             ],
         },
-        "intersectingEdps": [{"label": EDP_NAME}],
+        "intersectingEdps": [{"label": EDP_NAME, "edpId": EDP_ID}],
     },
     "developmentTypes": ["housing"],
     "housingUnits": 25,

@@ -486,7 +486,7 @@ def _build_stub_patch_payload(stub_edps: int = 1) -> dict:
     )
     payload = build_quote_patch_payload(
         [stub_result],
-        [IntersectingEdp(label=_STUB_EDP_LABEL)],
+        [IntersectingEdp(label=_STUB_EDP_LABEL, edp_id=1)],
         levy=stub_levy,
         calculated_at=calculated_at,
     )

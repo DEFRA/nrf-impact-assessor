@@ -8,7 +8,7 @@ from app.models.job import (
     ImpactAssessmentJob,
     IntersectingEdp,
 )
-from tests.conftest import EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME
 
 # -- Fixtures --
 
@@ -25,7 +25,7 @@ SAMPLE_GEOJSON = {
             ]
         ],
     },
-    "intersectingEdps": [{"label": EDP_NAME}],
+    "intersectingEdps": [{"label": EDP_NAME, "edpId": EDP_ID}],
 }
 
 
@@ -91,9 +91,20 @@ def test_boundary_geojson_from_alias():
 
 
 def test_intersecting_edp():
-    """IntersectingEdp model holds the EDP label."""
-    edp = IntersectingEdp(label="Test EDP")
+    """IntersectingEdp model holds the EDP id and label."""
+    edp = IntersectingEdp.model_validate({"label": "Test EDP", "edpId": EDP_ID})
+    assert edp.edp_id == EDP_ID
     assert edp.label == "Test EDP"
+
+
+@pytest.mark.parametrize("edp_id", [None, 0, "abc"])
+def test_intersecting_edp_requires_a_positive_edp_id(edp_id):
+    """The levy is priced for the EDP the boundary check named, so a job
+    without its id cannot be priced."""
+    payload = {"label": "Test EDP", "edpId": edp_id}
+
+    with pytest.raises(ValidationError, match="edpId"):
+        IntersectingEdp.model_validate(payload)
 
 
 def test_intersecting_edp_ignores_retired_fields():
@@ -105,6 +116,7 @@ def test_intersecting_edp_ignores_retired_fields():
     edp = IntersectingEdp.model_validate(
         {
             "label": "Test EDP",
+            "edpId": EDP_ID,
             "n2k_site_name": "Test Site",
             "edp_geometry": {"type": "Polygon", "coordinates": []},
             "intersection_geometry": {"type": "Polygon", "coordinates": []},
@@ -124,6 +136,7 @@ def test_catchments_on_the_job_are_ignored():
     edp = IntersectingEdp.model_validate(
         {
             "label": "Norfolk Fens east",
+            "edpId": EDP_ID,
             "catchments": [{"label": "Broads SAC", "catchmentId": "1042"}],
         }
     )

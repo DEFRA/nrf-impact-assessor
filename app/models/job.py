@@ -10,10 +10,14 @@ class IntersectingEdp(BaseModel):
     or the EDP/intersection polygons. Pydantic ignores unknown keys, so
     messages queued before that change still parse — and so the catchments the
     backend sends alongside the label are ignored here: the callback recomputes
-    them rather than echoing them back.
+    them rather than echoing them back. The EDP is identified by `edpId`, as
+    the boundary check reported it; `label` is only its display name.
     """
 
     label: str
+    edp_id: int = Field(alias="edpId", gt=0)
+
+    model_config = {"populate_by_name": True}
 
 
 class BoundaryGeojson(BaseModel):

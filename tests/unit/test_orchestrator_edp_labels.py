@@ -20,7 +20,7 @@ from app.models.domain import (
 )
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
 from app.orchestrator import JobOrchestrator, JobProcessingError, PricedLevy
-from tests.conftest import CALCULATED_AT, EDP_NAME, make_levy_calculation
+from tests.conftest import CALCULATED_AT, EDP_ID, EDP_NAME, make_levy_calculation
 
 
 def _result() -> ImpactAssessmentResult:
@@ -59,7 +59,9 @@ def _job(labels: list[str]) -> ImpactAssessmentJob:
         reference="NRL-000001",
         boundary_geojson=BoundaryGeojson(
             boundary_geometry_original={"type": "Polygon", "coordinates": []},
-            intersecting_edps=[IntersectingEdp(label=label) for label in labels],
+            intersecting_edps=[
+                IntersectingEdp(label=label, edp_id=EDP_ID) for label in labels
+            ],
         ),
     )
 
