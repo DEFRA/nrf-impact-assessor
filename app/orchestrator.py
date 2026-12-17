@@ -81,8 +81,8 @@ class JobOrchestrator:
 
         Raises:
             LevyChargeUnavailableError: The levy could not be calculated (no
-                housing units, zero or multiple intersecting EDPs, no EDP_id,
-                or no charge for the date). Raised before anything else runs;
+                housing units, zero or multiple intersecting EDPs, or no
+                charge for the EDP id on the date). Raised before anything else runs;
                 the caller leaves the message on the queue.
             JobProcessingError: The job could not be completed (missing geometry,
                 invalid geometry, the assessment produced no results, or the

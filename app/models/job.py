@@ -7,15 +7,16 @@ class IntersectingEdp(BaseModel):
     """An EDP that intersects with the development boundary.
 
     `/check-boundary` no longer emits `n2k_site_name` (it duplicated `label`)
-    or the EDP/intersection polygons. Pydantic ignores unknown keys, so
-    messages queued before that change still parse — and so the catchments the
-    backend sends alongside the label are ignored here: the callback recomputes
-    them rather than echoing them back. The EDP is identified by `edpId`, as
-    the boundary check reported it; `label` is only its display name.
+    or the EDP/intersection polygons. Pydantic ignores unknown keys, so the
+    catchments the backend sends alongside the label are ignored here: the
+    callback recomputes them rather than echoing them back. The EDP is
+    identified by `edpId`, as the boundary check reported it; `label` is only
+    its display name. Messages queued before `edpId` was added have no id and
+    are rejected, which is safe only while there is no production data.
     """
 
     label: str
-    edp_id: int = Field(alias="edpId", gt=0)
+    edp_id: int = Field(alias="edpId", gt=0, strict=True)
 
     model_config = {"populate_by_name": True}
 
@@ -71,7 +72,8 @@ class ImpactAssessmentJob(BaseModel):
                     },
                     "intersectingEdps": [
                         {
-                            "label": "Norfolk: Broads Special Area of Conservation (SAC) (Yare and Bure), Broadland Ramsar and River Wensum SAC Environmental Delivery Plan addressing nutrient pollution (2027 to 2037)"
+                            "label": "Norfolk: Broads Special Area of Conservation (SAC) (Yare and Bure), Broadland Ramsar and River Wensum SAC Environmental Delivery Plan addressing nutrient pollution (2027 to 2037)",
+                            "edpId": 1,
                         }
                     ],
                 },

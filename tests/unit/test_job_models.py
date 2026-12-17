@@ -97,7 +97,7 @@ def test_intersecting_edp():
     assert edp.label == "Test EDP"
 
 
-@pytest.mark.parametrize("edp_id", [None, 0, "abc"])
+@pytest.mark.parametrize("edp_id", [None, 0, "abc", True, 1.0])
 def test_intersecting_edp_requires_a_positive_edp_id(edp_id):
     """The levy is priced for the EDP the boundary check named, so a job
     without its id cannot be priced."""
@@ -107,11 +107,21 @@ def test_intersecting_edp_requires_a_positive_edp_id(edp_id):
         IntersectingEdp.model_validate(payload)
 
 
-def test_intersecting_edp_ignores_retired_fields():
-    """Messages queued before the payload was trimmed must still parse.
+def test_intersecting_edp_requires_the_edp_id_key():
+    """A message with no `edpId` at all, such as one queued before the id was
+    added, is rejected: it is safe only while there is no production data."""
+    payload = {"label": "Test EDP"}
 
-    `/check-boundary` used to emit `n2k_site_name` and the EDP/intersection
-    polygons; anything still in flight on the queue carries them.
+    with pytest.raises(ValidationError, match="edpId"):
+        IntersectingEdp.model_validate(payload)
+
+
+def test_intersecting_edp_ignores_retired_fields():
+    """Fields `/check-boundary` no longer emits are ignored.
+
+    It used to emit `n2k_site_name` and the EDP/intersection polygons. Messages
+    queued before `edpId` was added are rejected for the missing id, so this
+    covers a sender that still adds the retired fields alongside it.
     """
     edp = IntersectingEdp.model_validate(
         {

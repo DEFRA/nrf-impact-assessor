@@ -401,9 +401,9 @@ class EdpIdInvalidError(Exception):
 def _edp_id_from(attributes: dict) -> int:
     """The polygon's EDP_Id as an int, accepting a JSON number or digit text.
 
-    Data sync QC requires EDP_Id on every polygon, so anything else here is
-    bad reference data: it is raised rather than guessed at, because every
-    later request (levy, capacity) names the EDP by this id.
+    Data sync QC requires a whole-number EDP_Id over 0 on every polygon, so
+    anything else here is bad reference data: it is raised rather than guessed
+    at, because every later request (levy, capacity) names the EDP by this id.
     """
     raw = attributes.get("EDP_Id")
     if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:

@@ -53,7 +53,7 @@ def test_backfills_the_norfolk_edp_capacity(engine: Engine):
 
 @pytest.mark.parametrize(
     ("capacity", "constraint"),
-    [(None, "capacity"), (0, "ck_edps_capacity")],
+    [(None, 'null value in column "capacity"'), (0, "ck_edps_capacity")],
 )
 def test_refuses_an_edp_without_a_positive_capacity(
     engine: Engine, capacity: int | None, constraint: str

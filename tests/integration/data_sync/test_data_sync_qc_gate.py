@@ -600,3 +600,40 @@ def test_edp_boundary_without_edp_id_fails_qc(
     assert "attributes.EDP_Id" in detail.status_detail
 
     _reset_sync_state(test_engine)
+
+
+@pytest.mark.parametrize("edp_id", [1.0, 0, "", "abc", True])
+def test_edp_boundary_with_an_invalid_edp_id_fails_qc(
+    test_engine, s3_localstack, data_sync_env, edp_id
+):
+    """An EDP_Id the boundary check cannot read must fail QC, or every boundary
+    overlapping that polygon would fail with a 500."""
+    dumps = _good_dumps()
+    dumps["edp_boundary_layer"] = _spatial_dump(
+        "edp_boundary_layer",
+        "Name",
+        json.dumps({"EDP_Name": EDP_NAME, "EDP_Id": edp_id}),
+    )
+
+    manifest = _publish(s3_localstack, dumps, "20260701_180000")
+
+    _reset_sync_state(test_engine)
+    run_id = _start_run(test_engine)
+
+    run_data_sync(run_id, manifest, force=True)
+
+    with test_engine.connect() as conn:
+        run_row = _run_row(conn, run_id)
+        detail = conn.execute(
+            text(
+                "SELECT status, status_detail FROM public.data_load_history "
+                "WHERE run_id = :id AND table_name = 'edp_boundary_layer'"
+            ),
+            {"id": str(run_id)},
+        ).one()
+
+    assert run_row.status == "failed"
+    assert detail.status == "failed"
+    assert "rule=positive_integer" in detail.status_detail
+
+    _reset_sync_state(test_engine)
