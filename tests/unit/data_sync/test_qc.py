@@ -622,19 +622,18 @@ def test_table_parts_includes_non_blank_columns():
     assert "rule=non_blank" in sql
 
 
-def test_real_config_requires_non_blank_excluded_area_name():
-    """The exclusion gate reads the `name` column, not attributes.site_name.
+@pytest.mark.parametrize("table", ["edp_excluded_areas", "lpa_boundaries"])
+def test_real_config_requires_non_blank_name(table):
+    """The exclusion gate and the LPA lookup read the `name` column.
 
-    A row can satisfy the attributes.site_name non-null rule and still have a
-    blank `name`, so the column itself needs its own rule.
+    A row can satisfy a rule on its attributes and still have a blank `name`,
+    so the column itself needs its own rule.
     """
     from app.data_sync.qc import _table_parts
     from app.data_sync.qc_rules import load_qc_rules
 
-    rules = load_qc_rules().tables["edp_excluded_areas"]
-    sql = "".join(
-        _table_parts("edp_excluded_areas", rules, floor_pct=90, active_version=None)
-    )
+    rules = load_qc_rules().tables[table]
+    sql = "".join(_table_parts(table, rules, floor_pct=90, active_version=None))
 
     assert rules.non_blank_columns == ["name"]
     assert "btrim(COALESCE(name, '')) = ''" in sql

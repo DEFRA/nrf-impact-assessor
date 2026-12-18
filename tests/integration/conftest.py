@@ -11,7 +11,7 @@ from uuid import UUID, uuid4
 
 import geopandas as gpd
 import pytest
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry import MultiPolygon, Polygon, box
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
@@ -19,6 +19,46 @@ from app.repositories.repository import Repository
 
 CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"
+
+# The 1 km square the spatial-intersection tests check against, in EPSG:27700.
+TEST_BOUNDARY_BOX = box(600000, 300000, 601000, 301000)
+
+
+def bng_gdf(geom) -> gpd.GeoDataFrame:
+    """One geometry as a GeoDataFrame in EPSG:27700."""
+    return gpd.GeoDataFrame(geometry=[geom], crs=CRS_BNG)
+
+
+def insert_spatial_row(
+    repository: Repository,
+    table: str,
+    name: str | None,
+    wkt: str,
+    *,
+    version: int = 1,
+    attributes: dict | None = None,
+) -> str:
+    """Insert one polygon into a spatial reference table and return its id.
+
+    Every spatial layer shares the same columns, so one insert covers them
+    all. `wkt` is in EPSG:27700, and `name` may be None to test NULL handling.
+    """
+    if table not in REFERENCE_TABLES:
+        message = f"Not a reference table: {table}"
+        raise ValueError(message)
+    with repository.session() as session:
+        row_id = session.execute(
+            text(
+                f"INSERT INTO public.{table} "  # noqa: S608 - table is in REFERENCE_TABLES
+                "(id, version, geometry, name, attributes) VALUES "
+                "(gen_random_uuid(), :v, ST_GeomFromText(:wkt, 27700), :n, "
+                "cast(:a as jsonb)) RETURNING id"
+            ),
+            {"v": version, "wkt": wkt, "n": name, "a": json.dumps(attributes or {})},
+        ).scalar_one()
+        session.commit()
+    return str(row_id)
+
 
 # Every reference table an integration test may leave committed rows in.
 # Truncated before each test that declares `clean_reference_tables`.

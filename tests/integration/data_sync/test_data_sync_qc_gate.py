@@ -506,39 +506,58 @@ def test_row_count_floor_uses_active_version_not_rolled_back_max(
 
 
 @pytest.mark.parametrize(
-    ("case", "version", "name", "attributes", "expected_rule"),
+    ("table", "case", "version", "name", "attributes", "expected_rule"),
     [
         # Empty attributes object -> attributes.site_name is NULL. The
         # check-boundary exclusion gate reads the site-name list, so an unnamed
         # exclusion polygon would be invisible to it and the boundary would
         # wrongly stay on the EDP route instead of being sent to HRA.
-        ("null_site_name", "20260701_140000", "Unnamed", "{}", "non_null"),
+        (
+            "edp_excluded_areas",
+            "null_site_name",
+            "20260701_140000",
+            "Unnamed",
+            "{}",
+            "non_null",
+        ),
         # site_name present but `name` is whitespace. attributes.site_name being
         # present does not imply the `name` column is usable, and the exclusion
         # gate reads `name`. A blank one passes an IS NULL rule, so it needs the
         # stricter non_blank check.
         (
+            "edp_excluded_areas",
             "blank_name_column",
             "20260701_150000",
             "   ",
             '{"site_name": "Blank Name SSSI"}',
             "non_blank",
         ),
+        # The LPA lookup fails for a boundary overlapping an LPA it cannot
+        # name, and it reads `name`, not attributes.NAME.
+        (
+            "lpa_boundaries",
+            "blank_lpa_name_column",
+            "20260701_160000",
+            "   ",
+            '{"NAME": "Authority A"}',
+            "non_blank",
+        ),
     ],
 )
-def test_excluded_areas_unusable_name_fails_qc(
+def test_unusable_name_fails_qc(
     test_engine,
     s3_localstack,
     data_sync_env,
+    table,
     case,
     version,
     name,
     attributes,
     expected_rule,
 ):
-    """An exclusion polygon the boundary gate could not name must fail QC, not load."""
+    """A polygon the boundary checks could not name must fail QC, not load."""
     dumps = _good_dumps()
-    dumps["edp_excluded_areas"] = _spatial_dump("edp_excluded_areas", name, attributes)
+    dumps[table] = _spatial_dump(table, name, attributes)
 
     manifest = _publish(s3_localstack, dumps, version)
 
@@ -552,16 +571,16 @@ def test_excluded_areas_unusable_name_fails_qc(
         detail = conn.execute(
             text(
                 "SELECT status, status_detail FROM public.data_load_history "
-                "WHERE run_id = :id AND table_name = 'edp_excluded_areas'"
+                "WHERE run_id = :id AND table_name = :table"
             ),
-            {"id": str(run_id)},
+            {"id": str(run_id), "table": table},
         ).one()
         count = conn.execute(
-            text("SELECT count(*) FROM public.edp_excluded_areas")
+            text(f"SELECT count(*) FROM public.{table}")  # noqa: S608 - table is a test parameter
         ).scalar()
 
     assert run_row.status == "failed"
-    assert "edp_excluded_areas" in run_row.error
+    assert table in run_row.error
     assert detail.status == "failed"
     assert expected_rule in detail.status_detail
     assert count == 0, "a QC failure must leave the table empty"
