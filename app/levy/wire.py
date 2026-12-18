@@ -50,3 +50,19 @@ class LevyWire(BaseModel):
             calculator_version=levy.calculator_version,
             units=levy.units,
         )
+
+
+class LevyRecalculationResponse(LevyWire):
+    """The recalculate endpoint response: the levy and the EDP it priced, so
+    nrf-backend saves the EDP from the same response as the amounts."""
+
+    edp_id: int
+    edp_name: str
+
+    @classmethod
+    def from_calculation(
+        cls, levy: LevyCalculation, calculated_at: datetime
+    ) -> LevyRecalculationResponse:
+        """The levy with its EDP's id and current name."""
+        wire = LevyWire.from_calculation(levy, calculated_at)
+        return cls(**wire.model_dump(), edp_id=levy.edp_id, edp_name=levy.edp_name)

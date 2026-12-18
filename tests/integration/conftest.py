@@ -21,6 +21,7 @@ from tests.conftest import EDP_ID
 CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"
 TEST_EDP_CAPACITY = 15780
+TEST_EDP_NAME = "Test EDP"
 
 # Every reference table an integration test may leave committed rows in.
 # Truncated before each test that declares `clean_reference_tables`.
@@ -484,11 +485,12 @@ def insert_base_price(
         session.execute(
             text(
                 "INSERT INTO public.edps (id, name, start_date, capacity) "
-                "VALUES (:id, 'Test EDP', :start_date, :capacity) "
+                "VALUES (:id, :name, :start_date, :capacity) "
                 "ON CONFLICT (id) DO NOTHING"
             ),
             {
                 "id": edp_id,
+                "name": TEST_EDP_NAME,
                 "start_date": edp_start_date,
                 "capacity": TEST_EDP_CAPACITY,
             },

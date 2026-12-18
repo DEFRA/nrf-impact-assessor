@@ -43,6 +43,7 @@ def make_levy_calculation(**overrides) -> LevyCalculation:
     """Build a LevyCalculation; pass overrides for the fields a test cares about."""
     fields = {
         "edp_id": 1,
+        "edp_name": EDP_NAME,
         "edp_start_date": date(2026, 1, 1),
         "calculator_version": 1,
         "units": 10,
