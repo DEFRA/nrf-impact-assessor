@@ -18,15 +18,19 @@ from app.models.enums import AssessmentType
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
 from app.orchestrator import JobOrchestrator
 from app.repositories.levy import LevyPricingRows
-from tests.conftest import EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME
 
 
-def _job(labels=(EDP_NAME,), units: int | None = 10) -> ImpactAssessmentJob:
+def _job(
+    labels=(EDP_NAME,), units: int | None = 10, edp_id: int = EDP_ID
+) -> ImpactAssessmentJob:
     return ImpactAssessmentJob(
         reference="NRL-000001",
         boundary_geojson=BoundaryGeojson(
             boundary_geometry_original={"type": "Polygon", "coordinates": []},
-            intersecting_edps=[IntersectingEdp(label=label) for label in labels],
+            intersecting_edps=[
+                IntersectingEdp(label=label, edp_id=edp_id) for label in labels
+            ],
         ),
         housingUnits=units,
     )
@@ -59,7 +63,6 @@ def orch() -> JobOrchestrator:
 @pytest.fixture
 def lookups(mocker) -> dict:
     return {
-        "resolve": mocker.patch("app.orchestrator.resolve_edp_id", return_value=1),
         "pricing": mocker.patch(
             "app.levy.service.get_levy_pricing_rows",
             return_value=LevyPricingRows(_charge(), [_index(THIS_YEAR, "400")]),
@@ -105,12 +108,10 @@ def test_no_housing_units_raises(orch, lookups):
         orch._calculate_levy(job)
 
 
-def test_no_edp_id_raises(orch, lookups):
-    lookups["resolve"].return_value = None
-    job = _job()
+def test_prices_the_edp_the_job_names(orch, lookups):
+    orch._calculate_levy(_job(edp_id=7))
 
-    with pytest.raises(LevyChargeUnavailableError, match="no EDP_id"):
-        orch._calculate_levy(job)
+    assert lookups["pricing"].call_args.args[1] == 7
 
 
 def test_no_charge_row_raises(orch, lookups):
@@ -148,7 +149,7 @@ def test_zero_edps_raises_without_lookups(orch, lookups):
 
     with pytest.raises(LevyChargeUnavailableError, match="no EDP"):
         orch._calculate_levy(job)
-    lookups["resolve"].assert_not_called()
+    lookups["pricing"].assert_not_called()
 
 
 def test_multiple_edps_raises_without_lookups(orch, lookups):
@@ -156,14 +157,14 @@ def test_multiple_edps_raises_without_lookups(orch, lookups):
 
     with pytest.raises(LevyChargeUnavailableError, match="multiple EDPs"):
         orch._calculate_levy(job)
-    lookups["resolve"].assert_not_called()
+    lookups["pricing"].assert_not_called()
 
 
 def test_missing_boundary_returns_none(orch, lookups):
     job = ImpactAssessmentJob(reference="NRL-000001", housingUnits=10)
 
     assert orch._calculate_levy(job) is None
-    lookups["resolve"].assert_not_called()
+    lookups["pricing"].assert_not_called()
 
 
 def test_process_job_fails_before_anything_else_runs(orch, lookups, mocker, caplog):

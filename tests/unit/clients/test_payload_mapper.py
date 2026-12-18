@@ -15,6 +15,7 @@ from app.models.domain import (
 from app.models.job import IntersectingEdp
 from tests.conftest import (
     CALCULATED_AT,
+    EDP_ID,
     EDP_NAME,
     make_levy_calculation,
 )
@@ -90,7 +91,7 @@ def _make_result(
 
 
 def _job_edp(label=EDP_NAME):
-    return IntersectingEdp(label=label)
+    return IntersectingEdp(label=label, edp_id=EDP_ID)
 
 
 CATCHMENTS = [

@@ -16,9 +16,11 @@ from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 from app.repositories.repository import Repository
+from tests.conftest import EDP_ID
 
 CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"
+TEST_EDP_CAPACITY = 15780
 
 # Every reference table an integration test may leave committed rows in.
 # Truncated before each test that declares `clean_reference_tables`.
@@ -442,17 +444,14 @@ def insert_edp_boundary(
     name: str,
     wkt: str,
     version: int = 1,
-    edp_id: int | None = None,
+    edp_id: int = EDP_ID,
 ) -> None:
-    """Insert one edp_boundary_layer row, carrying EDP_Id in attributes when
-    given.
+    """Insert one edp_boundary_layer row with its EDP_Name and EDP_Id.
 
-    Shared because the EDP lookup, intersection and base price tests each seed
-    their own boundaries at a chosen version.
+    Shared because the intersection and boundary check tests each seed their
+    own boundaries at a chosen version.
     """
-    attributes = {"EDP_Name": name}
-    if edp_id is not None:
-        attributes["EDP_Id"] = edp_id
+    attributes = {"EDP_Name": name, "EDP_Id": edp_id}
     with repository.session() as session:
         session.execute(
             text(
@@ -484,10 +483,15 @@ def insert_base_price(
     with repository.session() as session:
         session.execute(
             text(
-                "INSERT INTO public.edps (id, name, start_date) "
-                "VALUES (:id, 'Test EDP', :start_date) ON CONFLICT (id) DO NOTHING"
+                "INSERT INTO public.edps (id, name, start_date, capacity) "
+                "VALUES (:id, 'Test EDP', :start_date, :capacity) "
+                "ON CONFLICT (id) DO NOTHING"
             ),
-            {"id": edp_id, "start_date": edp_start_date},
+            {
+                "id": edp_id,
+                "start_date": edp_start_date,
+                "capacity": TEST_EDP_CAPACITY,
+            },
         )
         base_price_id = session.execute(
             text(

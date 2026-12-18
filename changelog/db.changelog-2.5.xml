@@ -1,0 +1,28 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<databaseChangeLog
+    xmlns="http://www.liquibase.org/xml/ns/dbchangelog"
+    xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
+    xsi:schemaLocation="http://www.liquibase.org/xml/ns/dbchangelog
+        http://www.liquibase.org/xml/ns/dbchangelog/dbchangelog-4.27.xsd">
+
+    <!-- Alembic revision: 3b2cd5277a01 -->
+
+    <!-- The housing units an EDP can commit to. Added nullable and backfilled
+         for EDP 1 (Norfolk) before the NOT NULL constraint, mirroring the
+         Alembic revision, so an EDP added later must state its capacity. -->
+    <changeSet id="18-edp-capacity" author="nrf">
+        <addColumn tableName="edps" schemaName="public">
+            <column name="capacity" type="integer"/>
+        </addColumn>
+        <sql>UPDATE public.edps SET capacity = 15780 WHERE id = 1</sql>
+        <addNotNullConstraint tableName="edps" schemaName="public"
+                              columnName="capacity" columnDataType="integer"/>
+        <sql>ALTER TABLE public.edps
+            ADD CONSTRAINT ck_edps_capacity
+            CHECK (capacity &gt; 0)</sql>
+        <rollback>
+            <dropColumn tableName="edps" schemaName="public" columnName="capacity"/>
+        </rollback>
+    </changeSet>
+
+</databaseChangeLog>

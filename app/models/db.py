@@ -218,11 +218,16 @@ class Edp(Base):
     """
 
     __tablename__ = "edps"
-    __table_args__ = {"schema": "public"}
+    __table_args__ = (
+        CheckConstraint("capacity > 0", name="ck_edps_capacity"),
+        {"schema": "public"},
+    )
 
     id: Mapped[int] = mapped_column(Integer, primary_key=True, autoincrement=False)
     name: Mapped[str] = mapped_column(String, nullable=False)
     start_date: Mapped[date] = mapped_column(Date, nullable=False)
+    # The housing units the EDP can commit to
+    capacity: Mapped[int] = mapped_column(Integer, nullable=False)
 
     def __repr__(self) -> str:
         return f"<Edp(id={self.id}, name={self.name})>"

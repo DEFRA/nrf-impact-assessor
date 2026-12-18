@@ -1,5 +1,5 @@
-"""Lookups the levy calculation needs: the EDP id for a label, and the base
-price and RICS CIL inflation index rows that price an EDP at a moment. Kept out of the
+"""Lookups the levy calculation needs: the base price and RICS CIL inflation
+index rows that price an EDP at a moment. Kept out of the
 Repository class, which is large and spatial; these are small ORM
 operations."""
 
@@ -11,52 +11,13 @@ from typing import NamedTuple
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.data_sync.active_version import get_active_version
 from app.models.db import (
     BasePrice,
     Edp,
-    EdpBoundaryLayer,
     LevyInflationIndex,
 )
 
 logger = logging.getLogger(__name__)
-
-
-def resolve_edp_id(session: Session, label: str) -> int | None:
-    """The EDP_id for an EDP label, from the active edp_boundary_layer version.
-
-    The label is the value check-boundary reported (attributes->>'EDP_Name'), so
-    the job's label and this key come from the same column. Several polygons can
-    share a label, and they must all carry the same EDP_id.
-
-    Returns None when there is no matching row, no EDP_id key, the value is not
-    an integer, or the label's polygons disagree on the id. The caller treats
-    all of those as "no id" and fails closed.
-    """
-    version = get_active_version(session, "edp_boundary_layer")
-    stmt = (
-        select(EdpBoundaryLayer.attributes["EDP_Id"].astext)
-        .where(
-            EdpBoundaryLayer.version == version,
-            EdpBoundaryLayer.attributes["EDP_Name"].astext == label,
-        )
-        .distinct()
-        .limit(2)
-    )
-    raws = session.execute(stmt).scalars().all()
-    if len(raws) > 1:
-        # Nothing in the data drop enforces one id per name; picking either
-        # could price the quote against another EDP's charge.
-        logger.error(f"EDP label {label!r} maps to more than one EDP_id: {raws!r}")
-        return None
-    if not raws or raws[0] is None:
-        return None
-    raw = raws[0]
-    text = str(raw).strip()
-    if not text.isdigit():
-        logger.warning(f"EDP_id for label {label!r} is not an integer: {raw!r}")
-        return None
-    return int(text)
 
 
 class BasePriceInForce(NamedTuple):
