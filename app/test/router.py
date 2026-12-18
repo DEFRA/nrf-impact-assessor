@@ -474,6 +474,7 @@ def _build_stub_patch_payload(stub_edps: int = 1) -> dict:
     calculated_at = datetime.now(UTC)
     stub_levy = LevyCalculation(
         edp_id=1,
+        edp_name=_STUB_EDP_LABEL,
         edp_start_date=date(2026, 1, 1),
         calculator_version=LEVY_CALCULATOR_VERSION,
         units=1,

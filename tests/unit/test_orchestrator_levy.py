@@ -42,6 +42,7 @@ THIS_YEAR = datetime.now(UTC).year
 def _charge(effective_year: int = THIS_YEAR) -> MagicMock:
     charge = MagicMock()
     charge.edp_id = 1
+    charge.edp_name = EDP_NAME
     charge.edp_start_date = date(2026, 1, 1)
     charge.base_price_per_unit = Decimal("2675.0000")
     charge.base_price_effective_from = datetime(effective_year, 1, 1, tzinfo=UTC)
