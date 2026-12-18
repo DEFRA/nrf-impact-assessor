@@ -1,6 +1,6 @@
 """Job message schema for SQS-based worker coordination."""
 
-from pydantic import BaseModel, Field
+from pydantic import AwareDatetime, BaseModel, Field
 
 
 class IntersectingEdp(BaseModel):
@@ -51,6 +51,11 @@ class ImpactAssessmentJob(BaseModel):
         default=None, alias="wasteWaterTreatmentWorksId"
     )
     trace_id: str | None = Field(default=None, alias="traceId")
+    # When nrf-backend requested this assessment. Echoed in the callback so the
+    # backend can ignore one that a later request has overtaken.
+    impact_requested_at: AwareDatetime | None = Field(
+        default=None, alias="impactRequestedAt"
+    )
 
     model_config = {
         "populate_by_name": True,
@@ -79,6 +84,7 @@ class ImpactAssessmentJob(BaseModel):
                 },
                 "developmentTypes": ["housing"],
                 "housingUnits": 25,
+                "impactRequestedAt": "2026-12-18T11:55:00.123Z",
             }
         },
     }

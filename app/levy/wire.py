@@ -1,9 +1,5 @@
-"""The levy calculation as nrf-backend and nrf-frontend receive it.
-
-One model serves both the recalculate endpoint response and the quote PATCH
-payload, so the audit fields the frontend relays at check your answers and the
-ones sent when a quote is created cannot drift apart.
-"""
+"""The levy calculation as the recalculate endpoint returns it to nrf-backend
+and nrf-frontend."""
 
 from datetime import datetime
 
