@@ -1,9 +1,8 @@
-"""The levy calculation as nrf-backend and nrf-frontend receive it.
+"""The levy calculation as the recalculate endpoint returns it to nrf-backend
+and nrf-frontend.
 
-LevyWire holds the fields shared by the recalculate endpoint response and the
-quote PATCH payload, so the audit fields the frontend relays at check your
-answers and the ones sent when a quote is created cannot drift apart.
-LevyRecalculationResponse adds the EDP for the recalculate endpoint.
+LevyWire holds the levy's audit fields; LevyRecalculationResponse adds the EDP
+it priced.
 """
 
 from datetime import datetime

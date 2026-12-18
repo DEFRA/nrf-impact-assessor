@@ -5,11 +5,11 @@ which is a constituent site of an EDP rather than the EDP itself. The EDP name
 arrives on the job as `intersectingEdps[].label`.
 """
 
+from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
 
-from app.calculators.levy import LevyCalculation
 from app.models.domain import (
     CatchmentImpact,
     Development,
@@ -19,8 +19,8 @@ from app.models.domain import (
     SpatialAssignment,
 )
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
-from app.orchestrator import JobOrchestrator, JobProcessingError, PricedLevy
-from tests.conftest import CALCULATED_AT, EDP_ID, EDP_NAME, make_levy_calculation
+from app.orchestrator import JobOrchestrator, JobProcessingError
+from tests.conftest import EDP_ID, EDP_NAME
 
 
 def _result() -> ImpactAssessmentResult:
@@ -76,11 +76,8 @@ def _orchestrator() -> JobOrchestrator:
 def _run_callback(
     job: ImpactAssessmentJob,
     catchments=None,
-    levy: LevyCalculation | None = "unset",
     orch: JobOrchestrator | None = None,
 ) -> MagicMock:
-    if levy == "unset":
-        levy = make_levy_calculation()
     orch = orch or _orchestrator()
 
     with (
@@ -92,8 +89,7 @@ def _run_callback(
         ),
     ):
         adapter.to_domain_models.return_value = {"assessment_results": [_result()]}
-        recorded = None if levy is None else PricedLevy(levy, CALCULATED_AT)
-        orch._send_results_callback(job, {"impact_summary": MagicMock()}, recorded)
+        orch._send_results_callback(job, {"impact_summary": MagicMock()})
 
     return orch.backend_client
 
@@ -114,12 +110,6 @@ def test_callback_fails_when_job_has_no_edps():
         _run_callback(job, orch=orch)
 
     orch.backend_client.patch_quote.assert_not_called()
-
-
-def test_callback_skipped_when_no_levy():
-    client = _run_callback(_job([EDP_NAME]), levy=None)
-
-    client.patch_quote.assert_not_called()
 
 
 CATCHMENTS = [
@@ -156,8 +146,17 @@ def test_callback_is_still_sent_when_the_catchment_query_fails():
         orch._send_results_callback(
             _job([EDP_NAME]),
             {"impact_summary": MagicMock()},
-            PricedLevy(make_levy_calculation(), CALCULATED_AT),
         )
 
     payload = orch.backend_client.patch_quote.call_args.args[1]
     assert payload["edps"][0]["catchments"] == []
+
+
+def test_callback_echoes_the_jobs_impact_request_time():
+    job = _job([EDP_NAME])
+    job.impact_requested_at = datetime(2026, 12, 18, 11, 55, tzinfo=UTC)
+
+    client = _run_callback(job)
+
+    payload = client.patch_quote.call_args.args[1]
+    assert payload["impactRequestedAt"] == "2026-12-18T11:55:00+00:00"
