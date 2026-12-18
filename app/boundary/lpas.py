@@ -25,18 +25,6 @@ from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 
-# Smallest overlap with an LPA that puts it on the list.
-#
-# A boundary drawn or traced along a council border rarely meets it exactly:
-# reprojecting a WGS84 boundary can leave a sliver measured in square
-# millimetres on the far side. Without a floor that sliver would name the
-# neighbouring LPA in the quote and in the email to Natural England.
-#
-# The same noise floor as the exclusion-zone check: 0.001 m² (10 cm²) is
-# cleared by any real overlap, so it absorbs arithmetic only and must not grow
-# into a drawing allowance.
-_MIN_LPA_OVERLAP_SQM = 0.001
-
 
 class UnnamedLpaError(Exception):
     """An LPA the boundary overlaps has a NULL or blank name.
@@ -51,8 +39,8 @@ def find_intersecting_lpas(gdf: gpd.GeoDataFrame, repository: Repository) -> lis
 
     The boundary must be in EPSG:27700, the CRS of `lpa_boundaries`. Any real
     shared area counts; an LPA that only shares an edge with the boundary, or
-    overlaps it by less than `_MIN_LPA_OVERLAP_SQM`, does not. One LPA may be
-    stored as several polygons, so names are deduplicated after trimming.
+    overlaps it by no more than `CONSTANTS.MIN_OVERLAP_SQM`, does not. One LPA
+    may be stored as several polygons, so names are deduplicated after trimming.
 
     Returns an empty list, and logs an error, when no LPA overlaps the
     boundary: the LPAs cover the whole EDP area, so that points at the data.
@@ -80,7 +68,10 @@ def find_intersecting_lpas(gdf: gpd.GeoDataFrame, repository: Repository) -> lis
             # Cheapest first, as in the exclusion-zone check: only what shares
             # area pays for the intersection the floor needs.
             ST_Relate(LpaBoundaries.geometry, input_geom, "2********"),
-            overlap_area > _MIN_LPA_OVERLAP_SQM,
+            # Without the floor, a boundary traced along a council border could
+            # name the neighbouring LPA in the quote and the email to Natural
+            # England.
+            overlap_area > CONSTANTS.MIN_OVERLAP_SQM,
         )
         rows = session.execute(stmt).fetchall()
 

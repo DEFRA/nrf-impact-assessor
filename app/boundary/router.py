@@ -54,7 +54,7 @@ from app.boundary.loading import (
 from app.boundary.lpas import UnnamedLpaError, find_intersecting_lpas
 from app.boundary.validation import validate_coordinate_range
 from app.common.errors import ClientErrorLogLevel, LogFacts, LoggedHTTPException
-from app.config import ApiServerConfig
+from app.config import CONSTANTS, ApiServerConfig
 from app.data_sync.active_version import get_active_version
 from app.models.db import EdpBoundaryLayer, EdpExcludedAreas
 from app.repositories.engine import get_shared_repository
@@ -68,25 +68,10 @@ _VALID_GEOM_TYPES = {"Polygon"}
 # which site caused it.
 _UNNAMED_EXCLUDED_AREA = "Unnamed exclusion area"
 
-# Smallest overlap with an exclusion zone that makes a boundary ineligible.
-#
-# An exact touch between a drawn boundary and a zone edge must not exclude, but
-# floating-point intersection rarely lands exactly: a shared edge can come back
-# with a sliver of area measured in square millimetres. This floor absorbs that
-# arithmetic noise so a boundary drawn deliberately along a zone edge stays
-# eligible.
-#
-# It is a noise floor, not a drawing-error allowance. At 0.001 m² (10 cm², a
-# 1 mm depth across 1 m of zone edge) any real contact clears it — including
-# the hand-drawn slips seen in reports, which run 0.005-0.008 m² at 8-12 cm
-# deep and are therefore excluded. Raising it towards 0.1 m² would forgive
-# those too; that is a policy decision, not a numerical one.
-_MIN_EXCLUSION_OVERLAP_SQM = 0.001
-
 # Furthest any point of the boundary may lie outside the EDP area before it
 # counts as a breach of the EDP's outer edge.
 #
-# A distance, not an area like _MIN_EXCLUSION_OVERLAP_SQM: a boundary traced
+# A distance, not an area like CONSTANTS.MIN_OVERLAP_SQM: a boundary traced
 # along the EDP edge overshoots it by coordinate noise along the whole traced
 # length, so any area floor is eventually exceeded by a long enough edge. It
 # bounds how far the boundary reaches out, never how wide the part outside is,
@@ -97,7 +82,7 @@ _MIN_EXCLUSION_OVERLAP_SQM = 0.001
 # outlines themselves, which are polygonised from a 50 m raster. Natural
 # England's rule is that any breach puts the boundary out, so this is a noise
 # floor only and must not grow into a drawing allowance. It deliberately
-# forgives a slip that _MIN_EXCLUSION_OVERLAP_SQM would not: an exclusion
+# forgives a slip that CONSTANTS.MIN_OVERLAP_SQM would not: an exclusion
 # protects a sensitive site, the EDP edge only bounds the scheme.
 _EDP_EDGE_TOLERANCE_M = 0.1
 
@@ -105,8 +90,6 @@ _EDP_EDGE_TOLERANCE_M = 0.1
 # both for them to count as the same land: intersection over union, so the
 # answer does not depend on which boundary is passed first.
 _MIN_BOUNDARY_MATCH_RATIO = 0.95
-
-_SQM_PER_HECTARE = 10_000
 
 _BOUNDARY_ORIGINAL = "boundaryOriginal"
 _BOUNDARY_NEW = "boundaryNew"
@@ -289,7 +272,7 @@ def _compute_boundary_metadata(
     # always consistent with the bounds the map zooms to.
     return {
         "area": {
-            "hectares": round(area_sqm / 10_000, 4),
+            "hectares": round(area_sqm / CONSTANTS.SQUARE_METRES_PER_HECTARE, 4),
             "acres": round(area_sqm / 4_046.856, 4),
         },
         "perimeter": {
@@ -349,7 +332,7 @@ def _find_intersecting_excluded_areas(
     must be routed to HRA instead, so the caller treats a non-empty result as
     ineligibility.
 
-    The overlap must exceed `_MIN_EXCLUSION_OVERLAP_SQM` to count. The exclusion
+    The overlap must exceed `CONSTANTS.MIN_OVERLAP_SQM` to count. The exclusion
     zones are already buffered SSSI polygons, so a boundary that touches a zone
     edge lies outside the zone; the floor only absorbs the square-millimetre
     sliver an exact touch can leave behind. Any real entry, down to the
@@ -384,7 +367,7 @@ def _find_intersecting_excluded_areas(
                 # ~93ms against ~12ms, so it must stay off the common path.
                 ST_Intersects(EdpExcludedAreas.geometry, input_geom),
                 ST_Relate(EdpExcludedAreas.geometry, input_geom, "2********"),
-                overlap_area > _MIN_EXCLUSION_OVERLAP_SQM,
+                overlap_area > CONSTANTS.MIN_OVERLAP_SQM,
             )
             .distinct()
         )
@@ -444,7 +427,9 @@ def _find_intersecting_edps(
         results.append(
             {
                 "label": edp_name,
-                "overlapAreaHa": round(area_sqm / 10000.0, 4),
+                "overlapAreaHa": round(
+                    area_sqm / CONSTANTS.SQUARE_METRES_PER_HECTARE, 4
+                ),
                 "overlapAreaSqm": round(area_sqm, 2),
                 "overlapPercentage": round((area_sqm / input_area_sqm) * 100, 2)
                 if input_area_sqm > 0
@@ -880,8 +865,8 @@ def _compare_boundaries(body: CompareBoundariesRequest) -> CompareBoundariesResp
         boundaries_match,
         overlap_ratio,
         _MIN_BOUNDARY_MATCH_RATIO,
-        original.area / _SQM_PER_HECTARE,
-        new.area / _SQM_PER_HECTARE,
+        original.area / CONSTANTS.SQUARE_METRES_PER_HECTARE,
+        new.area / CONSTANTS.SQUARE_METRES_PER_HECTARE,
     )
     return CompareBoundariesResponse(boundaries_match=boundaries_match)
 
