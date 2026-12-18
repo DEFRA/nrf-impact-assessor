@@ -107,11 +107,18 @@ app.include_router(edps_router, dependencies=protected_dependencies)
 app.include_router(inflation_indexes_router, dependencies=protected_dependencies)
 
 if ApiServerConfig().testing_enabled:
+    from app.test.edp_capacity import router as edp_capacity_router
     from app.test.router import router as test_router
 
     logger.info("API_TESTING_ENABLED=true: mounting /test/* endpoints")
     app.include_router(
         test_router,
+        prefix="/test",
+        tags=["test"],
+        dependencies=protected_dependencies,
+    )
+    app.include_router(
+        edp_capacity_router,
         prefix="/test",
         tags=["test"],
         dependencies=protected_dependencies,
