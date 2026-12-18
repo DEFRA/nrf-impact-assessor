@@ -25,7 +25,6 @@ from app.levy.service import price_levy
 from app.models.enums import AssessmentType
 from app.models.job import ImpactAssessmentJob
 from app.repositories.audit import record_model_result
-from app.repositories.levy import resolve_edp_id
 from app.repositories.repository import Repository
 from app.runner.runner import run_assessment
 
@@ -35,7 +34,6 @@ logger = logging.getLogger(__name__)
 _NO_UNITS = "no housing units on job"
 _NO_EDP_MATCH = "boundary intersects no EDP"
 _MULTIPLE_EDPS = "boundary intersects multiple EDPs"
-_NO_EDP_ID = "no EDP_id for label in edp_boundary_layer"
 _NO_CHARGE = "no base price in force for EDP"
 
 
@@ -83,8 +81,8 @@ class JobOrchestrator:
 
         Raises:
             LevyChargeUnavailableError: The levy could not be calculated (no
-                housing units, zero or multiple intersecting EDPs, no EDP_id,
-                or no charge for the date). Raised before anything else runs;
+                housing units, zero or multiple intersecting EDPs, or no
+                charge for the EDP id on the date). Raised before anything else runs;
                 the caller leaves the message on the queue.
             JobProcessingError: The job could not be completed (missing geometry,
                 invalid geometry, the assessment produced no results, or the
@@ -313,9 +311,8 @@ class JobOrchestrator:
 
         Raises:
             LevyChargeUnavailableError: no housing units on the job, the
-                boundary intersects zero or multiple EDPs, no EDP_id for the
-                label in the active boundary layer, no base price in force
-                for that id today, or (when the levy is not under
+                boundary intersects zero or multiple EDPs, no base price in
+                force today for the EDP id on the job, or (when the levy is not under
                 MIN_LEVY_AMOUNT) no RICS CIL index for a year from the base
                 price's effective year to today's.
         """
@@ -341,15 +338,13 @@ class JobOrchestrator:
             raise unavailable(_MULTIPLE_EDPS, f"edps=[{labels}]")
 
         label = edps[0].label
+        edp_id = edps[0].edp_id
         units = job.residential_building_count
         if not units or units <= 0:
             raise unavailable(_NO_UNITS, f"edp={label!r}")
 
+        where = f"edp={label!r}, edp_id={edp_id}"
         with self.repository.session() as session:
-            edp_id = resolve_edp_id(session, label)
-            if edp_id is None:
-                raise unavailable(_NO_EDP_ID, f"edp={label!r}")
-            where = f"edp={label!r}, edp_id={edp_id}"
             try:
                 levy = price_levy(session, edp_id, units, calculated_at)
             except LevyChargeUnavailableError as e:

@@ -20,6 +20,7 @@ from app.common.tls import cleanup_cert_files, init_custom_certificates
 from app.common.tracing import TraceIdMiddleware
 from app.config import ApiServerConfig, DatabaseSettings, DataSyncConfig, config
 from app.data_sync.service import log_startup_table_status
+from app.edps.router import router as edps_router
 from app.health.router import router as health_router
 from app.inflation_indexes.router import router as inflation_indexes_router
 from app.levy.router import router as levy_router
@@ -102,6 +103,7 @@ app.include_router(aerial_proxy_router, dependencies=protected_dependencies)
 app.include_router(wwtw_router, dependencies=protected_dependencies)
 app.include_router(levy_router, dependencies=protected_dependencies)
 app.include_router(base_prices_router, dependencies=protected_dependencies)
+app.include_router(edps_router, dependencies=protected_dependencies)
 app.include_router(inflation_indexes_router, dependencies=protected_dependencies)
 
 if ApiServerConfig().testing_enabled:

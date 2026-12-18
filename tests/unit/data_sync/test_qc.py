@@ -593,6 +593,38 @@ def test_real_config_enforces_edp_layer_names(table, column):
 
 
 # ---------------------------------------------------------------------------
+# positive_integer_json_columns: JSONB ids that must be a whole number over 0
+# ---------------------------------------------------------------------------
+
+
+def test_positive_integer_json_sql_rejects_anything_but_a_whole_number_over_0():
+    from app.data_sync.qc import _positive_integer_json_sql
+    from app.data_sync.qc_rules import TableRules
+
+    rules = TableRules(positive_integer_json_columns=["attributes.EDP_Id"])
+    sql = _positive_integer_json_sql("edp_boundary_layer", rules)
+
+    assert "FROM pg_temp._ds_stage_edp_boundary_layer" in sql
+    assert "btrim(attributes->>'EDP_Id') !~ '^[0-9]*[1-9][0-9]*$'" in sql
+    assert "rule=positive_integer" in sql
+
+
+def test_real_config_requires_a_positive_integer_edp_id():
+    """The boundary check reports EDP_Id and the levy is priced by it, so a
+    value it cannot read must stop the data version going active."""
+    from app.data_sync.qc import _table_parts
+    from app.data_sync.qc_rules import load_qc_rules
+
+    rules = load_qc_rules().tables["edp_boundary_layer"]
+    sql = "".join(
+        _table_parts("edp_boundary_layer", rules, floor_pct=90, active_version=None)
+    )
+
+    assert rules.positive_integer_json_columns == ["attributes.EDP_Id"]
+    assert "rule=positive_integer" in sql
+
+
+# ---------------------------------------------------------------------------
 # non_blank_columns: table columns that must be present and not whitespace
 # ---------------------------------------------------------------------------
 

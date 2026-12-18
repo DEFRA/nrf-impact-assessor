@@ -236,6 +236,7 @@ class IntersectingEdp(_WireModel):
     """
 
     label: str | None
+    edp_id: int
     overlap_area_ha: float
     overlap_area_sqm: float
     overlap_percentage: float
@@ -383,12 +384,33 @@ def _find_intersecting_excluded_areas(
     )
 
 
+class EdpIdInvalidError(Exception):
+    """An intersected EDP polygon has no whole-number EDP_Id attribute."""
+
+
+def _edp_id_from(attributes: dict) -> int:
+    """The polygon's EDP_Id as an int, accepting a JSON number or digit text.
+
+    Data sync QC requires a whole-number EDP_Id over 0 on every polygon, so
+    anything else here is bad reference data: it is raised rather than guessed
+    at, because every later request (levy, capacity) names the EDP by this id.
+    """
+    raw = attributes.get("EDP_Id")
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+        return raw
+    text = str(raw).strip() if isinstance(raw, str) else ""
+    if text.isdigit() and int(text) > 0:
+        return int(text)
+    msg = f"EDP polygon {attributes.get('EDP_Name')!r} has no valid EDP_Id: {raw!r}"
+    raise EdpIdInvalidError(msg)
+
+
 def _find_intersecting_edps(
     gdf: gpd.GeoDataFrame, repository: Repository
 ) -> list[dict]:
     """Query PostGIS for EDP boundary areas that intersect the uploaded geometry.
 
-    Only the name and overlap measures are returned. The EDP and intersection
+    Only the name, EDP id and overlap measures are returned. The EDP and intersection
     polygons are deliberately left out: no consumer draws them, and serialising
     them (an EDP boundary runs to tens of thousands of vertices) dominated both
     the query cost and the size of the JSON carried through to the quote job.
@@ -423,10 +445,11 @@ def _find_intersecting_edps(
     results = []
     for row in rows:
         area_sqm = row.intersection_area_sqm or 0.0
-        edp_name = (row.attributes or {}).get("EDP_Name")
+        attributes = row.attributes or {}
         results.append(
             {
-                "label": edp_name,
+                "label": attributes.get("EDP_Name"),
+                "edpId": _edp_id_from(attributes),
                 "overlapAreaHa": round(
                     area_sqm / CONSTANTS.SQUARE_METRES_PER_HECTARE, 4
                 ),

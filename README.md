@@ -251,6 +251,7 @@ matching `IMPACT_ASSESSOR_API_KEY`.
 | `GET: /assess/{job_id}` | Poll the status and result of a submitted assessment job |
 | `POST: /check-boundary` | Check whether an uploaded geometry intersects EDP areas |
 | `POST: /compare-boundaries` | Report whether two boundaries cover substantially the same land |
+| `POST: /boundary-lpas` | List the names of the LPAs a boundary overlaps |
 | `GET: /tiles/{layer}/{z}/{x}/{y}.mvt` | Mapbox Vector Tile for a reference layer |
 | `GET: /aerial_proxy/{z}/{x}/{y}` | Proxy a raster tile from the upstream aerial imagery source |
 | `POST: /wwtw/nearby` | Find WWTW catchments within a given distance of an RLB polygon |
@@ -259,6 +260,7 @@ matching `IMPACT_ASSESSOR_API_KEY`.
 | `POST: /base-prices` | Add a base price for an EDP |
 | `PATCH: /base-prices/{base_price_id}` | Update a base price |
 | `DELETE: /base-prices/{base_price_id}` | Delete a base price |
+| `GET: /edps/{edp_id}` | Get an EDP, including the housing units it can commit to |
 | `GET: /inflation-indexes` | List every inflation index, newest charging year first |
 | `GET: /inflation-indexes/history` | List recorded inflation index additions, most recent first |
 | `POST: /inflation-indexes` | Add the index for a charging year that has not begun yet |

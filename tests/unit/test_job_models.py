@@ -8,7 +8,7 @@ from app.models.job import (
     ImpactAssessmentJob,
     IntersectingEdp,
 )
-from tests.conftest import EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME
 
 # -- Fixtures --
 
@@ -25,7 +25,7 @@ SAMPLE_GEOJSON = {
             ]
         ],
     },
-    "intersectingEdps": [{"label": EDP_NAME}],
+    "intersectingEdps": [{"label": EDP_NAME, "edpId": EDP_ID}],
 }
 
 
@@ -91,20 +91,42 @@ def test_boundary_geojson_from_alias():
 
 
 def test_intersecting_edp():
-    """IntersectingEdp model holds the EDP label."""
-    edp = IntersectingEdp(label="Test EDP")
+    """IntersectingEdp model holds the EDP id and label."""
+    edp = IntersectingEdp.model_validate({"label": "Test EDP", "edpId": EDP_ID})
+    assert edp.edp_id == EDP_ID
     assert edp.label == "Test EDP"
 
 
-def test_intersecting_edp_ignores_retired_fields():
-    """Messages queued before the payload was trimmed must still parse.
+@pytest.mark.parametrize("edp_id", [None, 0, "abc", True, 1.0])
+def test_intersecting_edp_requires_a_positive_edp_id(edp_id):
+    """The levy is priced for the EDP the boundary check named, so a job
+    without its id cannot be priced."""
+    payload = {"label": "Test EDP", "edpId": edp_id}
 
-    `/check-boundary` used to emit `n2k_site_name` and the EDP/intersection
-    polygons; anything still in flight on the queue carries them.
+    with pytest.raises(ValidationError, match="edpId"):
+        IntersectingEdp.model_validate(payload)
+
+
+def test_intersecting_edp_requires_the_edp_id_key():
+    """A message with no `edpId` at all, such as one queued before the id was
+    added, is rejected: it is safe only while there is no production data."""
+    payload = {"label": "Test EDP"}
+
+    with pytest.raises(ValidationError, match="edpId"):
+        IntersectingEdp.model_validate(payload)
+
+
+def test_intersecting_edp_ignores_retired_fields():
+    """Fields `/check-boundary` no longer emits are ignored.
+
+    It used to emit `n2k_site_name` and the EDP/intersection polygons. Messages
+    queued before `edpId` was added are rejected for the missing id, so this
+    covers a sender that still adds the retired fields alongside it.
     """
     edp = IntersectingEdp.model_validate(
         {
             "label": "Test EDP",
+            "edpId": EDP_ID,
             "n2k_site_name": "Test Site",
             "edp_geometry": {"type": "Polygon", "coordinates": []},
             "intersection_geometry": {"type": "Polygon", "coordinates": []},
@@ -124,6 +146,7 @@ def test_catchments_on_the_job_are_ignored():
     edp = IntersectingEdp.model_validate(
         {
             "label": "Norfolk Fens east",
+            "edpId": EDP_ID,
             "catchments": [{"label": "Broads SAC", "catchmentId": "1042"}],
         }
     )
