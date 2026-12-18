@@ -1,4 +1,5 @@
-"""/edps against PostGIS: read an EDP and the housing units it can commit to."""
+"""/edps against PostGIS: list the EDPs and read one, with the housing units
+each can commit to."""
 
 from unittest.mock import patch
 
@@ -39,3 +40,15 @@ def test_returns_404_for_an_unknown_edp(client: TestClient):
 
     assert response.status_code == 404
     assert response.json() == {"detail": "No EDP with id 99"}
+
+
+def test_lists_every_edp_with_its_capacity(client: TestClient, repository: Repository):
+    insert_base_price(repository, edp_id=2)
+    insert_base_price(repository, edp_id=1)
+    response = client.get(URL)
+
+    assert response.status_code == 200
+    assert [(edp["id"], edp["capacity"]) for edp in response.json()] == [
+        (1, TEST_EDP_CAPACITY),
+        (2, TEST_EDP_CAPACITY),
+    ]
