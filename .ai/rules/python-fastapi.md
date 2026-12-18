@@ -12,6 +12,7 @@ alwaysApply: true
 - Target Python 3.14 and use modern standard-library typing syntax.
 - Prefer functional, declarative patterns; avoid classes unless they provide clear value.
 - Favour modularisation and iteration over duplication.
+- Do not redefine a constant another `app/` module or `app/config.py` already holds (e.g. a square-metres-per-hectare factor); import it.
 - Name variables descriptively using auxiliary verbs: `is_active`, `has_permission`, `should_retry`.
 - Use lowercase with underscores for all new Python file and directory names.
 - Apply the RORO pattern (Receive an Object, Return an Object) for non-trivial function boundaries.
@@ -102,6 +103,9 @@ The repository layer mixes the SQLAlchemy ORM/query builder with raw `text()` fo
 
 - Add or update focused pytest coverage for API behaviour, validation, error paths, and geospatial edge cases.
 - Prefer existing test fixtures and helper patterns under `tests/`.
+- Do not define a helper, fixture or constant that another test file already has (e.g. `_gdf`, a BNG `crs` dict, a WGS84 transformer, a test `box(...)`, LPA or EDP names). On the second copy, move it to the nearest `conftest.py` or a shared module such as `tests/unit/boundary_fixtures.py` and switch every copy in the same change. Grep `tests/` for each new helper name and literal before adding it.
+- A copy need not be identical. A fixture with the same role but other coordinates (a polygon with a hole, a geometry declaring an unsupported CRS), the same value written another way (a WKT string for a `box(...)`), or an insert helper that differs only in its table or a column value all count: share one, parametrised where needed.
+- When 3+ tests differ only in data, write one `@pytest.mark.parametrize` test. To cover a new table or case, add a parameter to the existing parametrised test rather than copying its body.
 - Run the smallest relevant test set first, then broader tests when shared behaviour changes.
 - A test that a database constraint rejects a row must match that constraint's name in the error (e.g. `pytest.raises(IntegrityError, match="ck_base_prices_base_price")`), not just the error type. A table with several constraints otherwise lets a different violation (a foreign key, a NOT NULL) pass the test.
 - Put exactly one call inside a `pytest.raises` block: the call under test. SonarQube flags a block that also builds the call's arguments inline (`calculate_levy(_charge("1"), 1, date(2028, 6, 24), [...])`), because a helper that raises the same error would pass the test. Build fixtures, dates and lists into local variables before the `with`, then pass the names in.
