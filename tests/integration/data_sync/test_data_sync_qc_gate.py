@@ -653,6 +653,6 @@ def test_edp_boundary_with_an_invalid_edp_id_fails_qc(
 
     assert run_row.status == "failed"
     assert detail.status == "failed"
-    assert "rule=positive_integer" in detail.status_detail
+    assert "positive_integer:" in detail.status_detail
 
     _reset_sync_state(test_engine)
