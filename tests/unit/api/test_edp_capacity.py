@@ -45,6 +45,9 @@ def test_rejects_an_invalid_id(client, edp_id):
         {"capacity": -1},
         {"capacity": 1.5},
         {"capacity": "lots"},
+        {"capacity": True},
+        {"capacity": "5"},
+        {"capacity": 5.0},
         {"capacity": 2_147_483_648},
     ],
 )

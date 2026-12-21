@@ -29,7 +29,7 @@ _MAX_CAPACITY = 2_147_483_647
 class EdpCapacityUpdate(_CamelModel):
     """The housing units the EDP can commit to."""
 
-    capacity: Annotated[int, Field(gt=0, le=_MAX_CAPACITY)]
+    capacity: Annotated[int, Field(gt=0, le=_MAX_CAPACITY, strict=True)]
 
 
 def _get_repository() -> Repository:
