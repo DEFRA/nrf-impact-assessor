@@ -34,6 +34,10 @@ EDP_NAME = (
 )
 # The EDP_Id the edp_boundary_extents GeoPackage carries for that EDP.
 EDP_ID = 1
+# When nrf-backend requested an impact assessment, as its SNS message carries
+# it and as a job holds it
+IMPACT_REQUESTED_AT_JSON = "2026-12-18T11:55:00.123Z"
+IMPACT_REQUESTED_AT = datetime(2026, 12, 18, 11, 55, 0, 123000, tzinfo=UTC)
 
 # LPA names as lpa_boundaries.name holds them.
 LPA_BROADLAND = "Broadland District"

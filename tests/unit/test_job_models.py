@@ -1,7 +1,5 @@
 """Unit tests for job message models."""
 
-from datetime import UTC, datetime
-
 import pytest
 from pydantic import ValidationError
 
@@ -10,7 +8,12 @@ from app.models.job import (
     ImpactAssessmentJob,
     IntersectingEdp,
 )
-from tests.conftest import EDP_ID, EDP_NAME
+from tests.conftest import (
+    EDP_ID,
+    EDP_NAME,
+    IMPACT_REQUESTED_AT,
+    IMPACT_REQUESTED_AT_JSON,
+)
 
 # -- Fixtures --
 
@@ -42,6 +45,7 @@ def test_quote_payload_from_camel_case():
         "developmentTypes": ["housing"],
         "housingUnits": 25,
         "wasteWaterTreatmentWorksId": "123",
+        "impactRequestedAt": IMPACT_REQUESTED_AT_JSON,
     }
 
     job = ImpactAssessmentJob.model_validate(payload)
@@ -69,6 +73,7 @@ def test_quote_payload_json_roundtrip():
         "boundaryGeojson": SAMPLE_GEOJSON,
         "developmentTypes": ["housing"],
         "housingUnits": 25,
+        "impactRequestedAt": IMPACT_REQUESTED_AT_JSON,
     }
 
     job = ImpactAssessmentJob.model_validate(payload)
@@ -159,14 +164,28 @@ def test_catchments_on_the_job_are_ignored():
 
 def test_job_parses_the_impact_request_time():
     job = ImpactAssessmentJob.model_validate(
-        {"reference": "NRL-000001", "impactRequestedAt": "2026-12-18T11:55:00.123Z"}
+        {"reference": "NRL-000001", "impactRequestedAt": IMPACT_REQUESTED_AT_JSON}
     )
 
-    assert job.impact_requested_at == datetime(2026, 12, 18, 11, 55, 0, 123000, UTC)
+    assert job.impact_requested_at == IMPACT_REQUESTED_AT
+
+
+def test_job_with_a_reference_requires_the_impact_request_time():
+    with pytest.raises(ValidationError, match="impactRequestedAt is required"):
+        ImpactAssessmentJob.model_validate({"reference": "NRL-000001"})
+
+
+def test_job_without_a_reference_needs_no_impact_request_time():
+    job = ImpactAssessmentJob.model_validate({"housingUnits": 25})
+
+    assert job.impact_requested_at is None
 
 
 def test_job_rejects_an_impact_request_time_without_an_offset():
-    payload = {"reference": "NRL-000001", "impactRequestedAt": "2026-12-18T11:55:00"}
+    payload = {
+        "reference": "NRL-000001",
+        "impactRequestedAt": IMPACT_REQUESTED_AT_JSON.removesuffix("Z"),
+    }
 
     with pytest.raises(ValidationError, match="impactRequestedAt"):
         ImpactAssessmentJob.model_validate(payload)

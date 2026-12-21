@@ -1,7 +1,5 @@
 """Unit tests for payload mapper."""
 
-from datetime import UTC, datetime
-
 from app.clients.payload_mapper import build_quote_patch_payload
 from app.models.domain import (
     CatchmentImpact,
@@ -13,7 +11,7 @@ from app.models.domain import (
     WastewaterImpact,
 )
 from app.models.job import IntersectingEdp
-from tests.conftest import EDP_ID, EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME, IMPACT_REQUESTED_AT
 
 
 def _make_catchment_impact(
@@ -103,8 +101,7 @@ def test_build_payload_derives_edp_from_result():
     result = _make_result(n_total=10.505, p_total=2.304)
 
     payload = build_quote_patch_payload(
-        [result],
-        [_job_edp()],
+        [result], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
     )
 
     assert len(payload["edps"]) == 1
@@ -126,13 +123,12 @@ def test_build_payload_excludes_top_level_totals():
     result = _make_result(n_total=10.505, p_total=2.304)
 
     payload = build_quote_patch_payload(
-        [result],
-        [_job_edp()],
+        [result], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
     )
 
     assert "totalNitrogen" not in payload
     assert "totalPhosphorus" not in payload
-    assert set(payload.keys()) == {"edps"}
+    assert set(payload.keys()) == {"edps", "impactRequestedAt"}
 
 
 def _two_catchment_result():
@@ -166,8 +162,7 @@ def test_build_payload_multiple_catchments_one_edp():
     double-count.
     """
     payload = build_quote_patch_payload(
-        [_two_catchment_result()],
-        [_job_edp()],
+        [_two_catchment_result()], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
     )
 
     assert len(payload["edps"]) == 1
@@ -187,7 +182,9 @@ def test_build_payload_no_edp_labels():
     """Without an EDP label there is nothing to name the entry, so emit none."""
     result = _make_result()
 
-    payload = build_quote_patch_payload([result], [])
+    payload = build_quote_patch_payload(
+        [result], [], impact_requested_at=IMPACT_REQUESTED_AT
+    )
 
     assert payload is None
 
@@ -199,6 +196,7 @@ def test_build_payload_multiple_edp_labels():
     payload = build_quote_patch_payload(
         [result],
         [_job_edp(), _job_edp(label="Norfolk EDP 2")],
+        impact_requested_at=IMPACT_REQUESTED_AT,
     )
 
     assert payload is None
@@ -206,7 +204,9 @@ def test_build_payload_multiple_edp_labels():
 
 def test_build_payload_empty_results():
     """Empty results list means nothing to send."""
-    payload = build_quote_patch_payload([], [_job_edp()])
+    payload = build_quote_patch_payload(
+        [], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
+    )
     assert payload is None
 
 
@@ -214,8 +214,7 @@ def test_build_payload_no_nn_catchment():
     """Result with no catchment_impacts means nothing to send."""
     result = _make_result(catchment_impacts=[])
     payload = build_quote_patch_payload(
-        [result],
-        [_job_edp()],
+        [result], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
     )
     assert payload is None
 
@@ -225,8 +224,7 @@ def test_build_payload_rounds_to_two_decimals():
     result = _make_result(n_total=10.999, p_total=0.001)
 
     payload = build_quote_patch_payload(
-        [result],
-        [_job_edp()],
+        [result], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
     )
 
     assert payload["edps"][0]["impact"]["nitrogenTotal"]["amount"] == 11.0  # NOSONAR
@@ -242,9 +240,7 @@ def test_catchments_are_carried_onto_the_edp_entry():
     result = _make_result()
 
     payload = build_quote_patch_payload(
-        [result],
-        [_job_edp()],
-        CATCHMENTS,
+        [result], [_job_edp()], CATCHMENTS, impact_requested_at=IMPACT_REQUESTED_AT
     )
 
     assert payload["edps"][0]["catchments"] == CATCHMENTS
@@ -255,8 +251,7 @@ def test_catchments_default_to_empty_when_not_supplied():
     result = _make_result()
 
     payload = build_quote_patch_payload(
-        [result],
-        [_job_edp()],
+        [result], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
     )
 
     assert payload["edps"][0]["catchments"] == []
@@ -264,7 +259,9 @@ def test_catchments_default_to_empty_when_not_supplied():
 
 def test_build_payload_edp_id_comes_from_the_job_not_a_catchment():
     payload = build_quote_patch_payload(
-        [_two_catchment_result()], [IntersectingEdp(label=EDP_NAME, edp_id=42)]
+        [_two_catchment_result()],
+        [IntersectingEdp(label=EDP_NAME, edp_id=42)],
+        impact_requested_at=IMPACT_REQUESTED_AT,
     )
 
     assert payload["edps"][0]["edpId"] == 42
@@ -273,7 +270,9 @@ def test_build_payload_edp_id_comes_from_the_job_not_a_catchment():
 def test_build_payload_carries_the_full_assessment_output():
     result = _make_result()
 
-    payload = build_quote_patch_payload([result], [_job_edp()])
+    payload = build_quote_patch_payload(
+        [result], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
+    )
 
     full_output = payload["edps"][0]["fullOutput"]
     assert full_output == result.model_dump(mode="json")
@@ -281,16 +280,8 @@ def test_build_payload_carries_the_full_assessment_output():
 
 
 def test_build_payload_echoes_the_impact_request_time():
-    requested_at = datetime(2026, 12, 18, 11, 55, 0, 123000, tzinfo=UTC)
-
     payload = build_quote_patch_payload(
-        [_make_result()], [_job_edp()], impact_requested_at=requested_at
+        [_make_result()], [_job_edp()], impact_requested_at=IMPACT_REQUESTED_AT
     )
 
-    assert payload["impactRequestedAt"] == "2026-12-18T11:55:00.123000+00:00"
-
-
-def test_build_payload_omits_the_request_time_when_the_job_has_none():
-    payload = build_quote_patch_payload([_make_result()], [_job_edp()])
-
-    assert "impactRequestedAt" not in payload
+    assert payload["impactRequestedAt"] == IMPACT_REQUESTED_AT.isoformat()

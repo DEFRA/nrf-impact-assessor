@@ -4,6 +4,19 @@ import json
 from unittest.mock import patch
 
 import pytest
+from fastapi import FastAPI
+from fastapi.testclient import TestClient
+
+from app.common.tracing import TraceIdMiddleware
+from app.test.router import router as test_router
+
+# The /test router on its own, isolated from the testing_enabled flag in
+# main.py, with the tracing middleware the production app mounts so an
+# `x-cdp-request-id` header drives ctx_trace_id during a request.
+_test_router_app = FastAPI()
+_test_router_app.add_middleware(TraceIdMiddleware)
+_test_router_app.include_router(test_router, prefix="/test")
+test_router_client = TestClient(_test_router_app)
 
 
 @pytest.fixture(autouse=True)

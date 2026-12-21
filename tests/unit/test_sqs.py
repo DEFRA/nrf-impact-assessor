@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.aws.sqs import SQSClient
-from tests.conftest import EDP_ID, EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME, IMPACT_REQUESTED_AT
 
 # -- Fixtures --
 
@@ -36,6 +36,7 @@ _INNER_JOB = {
     },
     "developmentTypes": ["housing"],
     "housingUnits": 25,
+    "impactRequestedAt": IMPACT_REQUESTED_AT.isoformat(),
 }
 
 
