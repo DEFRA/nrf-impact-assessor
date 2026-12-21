@@ -9,20 +9,18 @@ reading a different version, reports it eligible.
 from unittest.mock import patch
 
 import pytest
-from sqlalchemy import text
+from shapely.affinity import translate
 
 import app.tiles.router as tiles_router_module
 from app.data_sync.active_version import get_active_version, set_active_version
 from app.repositories.repository import Repository
 from app.tiles.router import TILE_LAYERS, _resolve_layer_version
 
+from .conftest import TEST_BOUNDARY_BOX, insert_spatial_row
+
 pytestmark = pytest.mark.integration
 
 _EXCLUDED_AREAS = "edp_excluded_areas"
-_SQUARE_WKT = (
-    "POLYGON((600000 300000, 601000 300000, "
-    "601000 301000, 600000 301000, 600000 300000))"
-)
 
 
 @pytest.fixture(autouse=True)
@@ -42,18 +40,13 @@ def _insert_polygon(
     covers either table. The offset makes the versions geometrically
     distinguishable, which is the whole point of pinning the right one.
     """
-    with repository.session() as session:
-        session.execute(
-            text(
-                f"INSERT INTO public.{table} "  # noqa: S608
-                "(id, version, geometry, name, attributes) VALUES "
-                "(gen_random_uuid(), :v, "
-                "ST_Translate(ST_GeomFromText(:wkt, 27700), :o, :o), "
-                "'Yare Broads and Marshes SSSI', '{}')"
-            ),
-            {"v": version, "wkt": _SQUARE_WKT, "o": offset},
-        )
-        session.commit()
+    insert_spatial_row(
+        repository,
+        table,
+        "Yare Broads and Marshes SSSI",
+        translate(TEST_BOUNDARY_BOX, offset, offset).wkt,
+        version=version,
+    )
 
 
 def _pin_active_version(repository: Repository, table: str, version: int) -> None:

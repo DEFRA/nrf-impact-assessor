@@ -105,7 +105,7 @@ def build_quote_patch_payload(
             find_intersecting_catchments against the same data version the
             assessment ran on.
         levy: The levy calculated for the single intersecting EDP; carries the
-            resolved EDP_id used as `edpId`.
+            EDP id, from the job, used as `edpId`.
         calculated_at: When the levy was calculated, sent as calculationDate.
 
     Returns:

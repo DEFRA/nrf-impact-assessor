@@ -32,6 +32,12 @@ EDP_NAME = (
     "Broadland Ramsar and River Wensum SAC Environmental Delivery Plan "
     "addressing nutrient pollution (2027 to 2037)"
 )
+# The EDP_Id the edp_boundary_extents GeoPackage carries for that EDP.
+EDP_ID = 1
+
+# LPA names as lpa_boundaries.name holds them.
+LPA_BROADLAND = "Broadland District"
+LPA_NORTH_NORFOLK = "North Norfolk District"
 
 
 CALCULATED_AT = datetime(2026, 9, 14, 10, 30, 15, tzinfo=UTC)

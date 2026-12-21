@@ -1,6 +1,5 @@
 """_find_intersecting_catchments against real PostGIS."""
 
-import geopandas as gpd
 import pytest
 from shapely.geometry import box
 from sqlalchemy import text
@@ -8,11 +7,10 @@ from sqlalchemy import text
 from app.boundary.router import _find_intersecting_catchments
 from app.repositories.repository import Repository
 
-from .conftest import set_active_version
+from .conftest import TEST_BOUNDARY_BOX, bng_gdf, set_active_version
 
 pytestmark = pytest.mark.integration
 
-_BOUNDARY = box(600000, 300000, 601000, 301000)
 
 # Sentinel: "site_name defaults to name". None is a real, tested value here.
 _SAME = object()
@@ -51,22 +49,18 @@ def _insert_catchment(
         session.commit()
 
 
-def _gdf(geom):
-    return gpd.GeoDataFrame(geometry=[geom], crs="EPSG:27700")
-
-
 def test_label_comes_from_the_label_attribute(repository: Repository):
     """The `name` column differs from the attribute here so a query that
     labelled from the column instead would fail rather than coincide."""
     _insert_catchment(
         repository,
         "not-the-label",
-        box(600000, 300000, 601000, 301000).wkt,
+        TEST_BOUNDARY_BOX.wkt,
         site_name="Broads SAC",
     )
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == [
         {
@@ -86,7 +80,7 @@ def test_boundary_split_across_two_catchments_reports_both_shares(
     )
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == [
         {
@@ -109,7 +103,7 @@ def test_a_multi_polygon_catchment_is_reported_once(repository: Repository):
     _insert_catchment(repository, "Broads SAC", box(600500, 300000, 600800, 301000).wkt)
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == [
         {
@@ -131,7 +125,7 @@ def test_overlapping_polygons_of_one_catchment_are_not_double_counted(
     _insert_catchment(repository, "Broads SAC", box(600400, 300000, 601000, 301000).wkt)
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     # The two polygons together cover the boundary exactly once. Summing areas
     # would give 120% (the 600400-600600 strip counted twice).
@@ -155,7 +149,7 @@ def test_a_boundary_inside_an_overlap_does_not_exceed_one_hundred(
 
     inside_the_overlap = box(600450, 300400, 600550, 300600)
 
-    result = _find_intersecting_catchments(_gdf(inside_the_overlap), repository)
+    result = _find_intersecting_catchments(bng_gdf(inside_the_overlap), repository)
 
     assert result == [
         {
@@ -176,7 +170,7 @@ def test_only_the_active_version_is_counted(repository: Repository):
     )
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == [
         {
@@ -192,7 +186,7 @@ def test_a_catchment_sharing_only_an_edge_is_not_reported(repository: Repository
     _insert_catchment(repository, "Broads SAC", box(601000, 300000, 602000, 301000).wkt)
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == []
 
@@ -201,7 +195,7 @@ def test_a_disjoint_catchment_is_not_reported(repository: Repository):
     _insert_catchment(repository, "Broads SAC", box(700000, 400000, 701000, 401000).wkt)
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == []
 
@@ -211,7 +205,7 @@ def test_shares_need_not_sum_to_one_hundred(repository: Repository):
     _insert_catchment(repository, "Broads SAC", box(600000, 300000, 600250, 301000).wkt)
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == [
         {
@@ -227,7 +221,7 @@ def test_an_unnamed_catchment_is_dropped(repository: Repository):
     _insert_catchment(repository, "Broads SAC", box(600700, 300000, 601000, 301000).wkt)
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == [
         {
@@ -239,10 +233,10 @@ def test_an_unnamed_catchment_is_dropped(repository: Repository):
 
 
 def test_the_catchment_id_is_returned(repository: Repository):
-    _insert_catchment(repository, "Broads SAC", _BOUNDARY.wkt, oid="1042")
+    _insert_catchment(repository, "Broads SAC", TEST_BOUNDARY_BOX.wkt, oid="1042")
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == [
         {
@@ -266,7 +260,7 @@ def test_a_boundary_straddling_two_polygons_reports_the_lowest_id(
     )
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert len(result) == 1
     assert result[0]["catchmentId"] == "1042"
@@ -274,10 +268,10 @@ def test_a_boundary_straddling_two_polygons_reports_the_lowest_id(
 
 
 def test_a_catchment_without_an_oid_reports_no_id(repository: Repository):
-    _insert_catchment(repository, "Broads SAC", _BOUNDARY.wkt, oid=None)
+    _insert_catchment(repository, "Broads SAC", TEST_BOUNDARY_BOX.wkt, oid=None)
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result[0]["catchmentId"] is None
 
@@ -309,7 +303,7 @@ def test_catchments_of_one_natura_site_are_reported_separately(
     )
     set_active_version(repository, "nn_catchments", 1)
 
-    result = _find_intersecting_catchments(_gdf(_BOUNDARY), repository)
+    result = _find_intersecting_catchments(bng_gdf(TEST_BOUNDARY_BOX), repository)
 
     assert result == [
         {

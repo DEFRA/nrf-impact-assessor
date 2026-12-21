@@ -83,6 +83,7 @@ erDiagram
         integer id PK "assigned, matches edp_boundary_layer.attributes.EDP_Id"
         varchar name "for readers, not a lookup key"
         date start_date "the EDP's charging year is this date's year"
+        integer capacity "housing units the EDP can commit to; CHECK over 0"
     }
 
     base_prices {
@@ -147,7 +148,8 @@ The levy tables are maintained by migration and, for `base_prices` (NRF2-1351)
 and `levy_inflation_index` (NRF2-1348), by admins, not by `load_data.py` or
 data sync, and none is versioned by `data_active_version`.
 
-`edps` holds each EDP. `base_prices` holds every base price an EDP has had, each
+`edps` holds each EDP and its `capacity`, the housing units it can commit to
+(migration `3b2cd5277a01` backfilled EDP 1 with 15,780). `base_prices` holds every base price an EDP has had, each
 from its own `effective_from`, so a price change is a new row. The assessor
 reads the EDP's row with the latest `effective_from` at or before the moment
 being priced. The first row is the provisional price the EDP launched with,

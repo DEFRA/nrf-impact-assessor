@@ -15,6 +15,7 @@ from fastapi.testclient import TestClient
 from shapely.geometry import LineString, Polygon
 
 from app.boundary.router import (
+    EdpIdInvalidError,
     _find_intersecting_catchments,
     _find_intersecting_edps,
     _make_response,
@@ -41,12 +42,14 @@ def _mock_edp_intersections(gdf, repository):
     return [
         {
             "label": "Norfolk EDP 1",
+            "edpId": 1,
             "overlapAreaHa": 0.5,
             "overlapAreaSqm": 5000.0,
             "overlapPercentage": 25.0,
         },
         {
             "label": "Norfolk EDP 2",
+            "edpId": 2,
             "overlapAreaHa": 0.3,
             "overlapAreaSqm": 3000.0,
             "overlapPercentage": 15.0,
@@ -977,6 +980,7 @@ class TestCheckBoundaryEdpIntersection:
         assert len(body["intersectingEdps"]) == 2
         assert body["intersectingEdps"][0]["label"] == "Norfolk EDP 1"
         assert body["intersectingEdps"][1]["label"] == "Norfolk EDP 2"
+        assert body["intersectingEdps"][0]["edpId"] == 1
         assert body["intersectingEdps"][0]["overlapAreaHa"] == pytest.approx(0.5)
         assert body["intersectingEdps"][0]["overlapPercentage"] == pytest.approx(25.0)
 
@@ -987,6 +991,7 @@ class TestCheckBoundaryEdpIntersection:
 
         assert set(response.json()["intersectingEdps"][0]) == {
             "label",
+            "edpId",
             "overlapAreaHa",
             "overlapAreaSqm",
             "overlapPercentage",
@@ -1115,6 +1120,7 @@ class TestFindIntersectingEdpsMapping:
                     "OBJECTID": 2,
                     "EDP_Area": "Norfolk",
                     "EDP_Name": EDP_NAME,
+                    "EDP_Id": 1,
                 }
             )
         ]
@@ -1124,10 +1130,24 @@ class TestFindIntersectingEdpsMapping:
         assert len(results) == 1
         assert results[0]["label"] == EDP_NAME
 
-    def test_missing_attributes_map_to_none(self):
-        results = self._run([self._make_row(None)])
+    @pytest.mark.parametrize("raw", [1, "1", " 1 "])
+    def test_edp_id_comes_from_the_edp_id_attribute(self, raw):
+        results = self._run([self._make_row({"EDP_Name": EDP_NAME, "EDP_Id": raw})])
 
-        assert results[0]["label"] is None
+        assert results[0]["edpId"] == 1
+
+    @pytest.mark.parametrize("raw", [None, "", "abc", "1.5", 0, -1, True, 1.5])
+    def test_an_invalid_edp_id_is_raised(self, raw):
+        rows = [self._make_row({"EDP_Name": EDP_NAME, "EDP_Id": raw})]
+
+        with pytest.raises(EdpIdInvalidError, match="no valid EDP_Id"):
+            self._run(rows)
+
+    def test_missing_attributes_are_raised(self):
+        rows = [self._make_row(None)]
+
+        with pytest.raises(EdpIdInvalidError, match="no valid EDP_Id"):
+            self._run(rows)
 
 
 class TestCheckBoundaryExcludedAreas:
@@ -1203,6 +1223,7 @@ class TestCatchmentWireContract:
             intersecting_edps=[
                 {
                     "label": "Norfolk EDP",
+                    "edpId": 1,
                     "overlapAreaHa": 1.0,
                     "overlapAreaSqm": 10000.0,
                     "overlapPercentage": 100.0,

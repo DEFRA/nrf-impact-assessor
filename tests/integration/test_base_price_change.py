@@ -15,7 +15,6 @@ from app.orchestrator import JobOrchestrator
 from app.repositories.repository import Repository
 from tests.integration.conftest import (
     insert_base_price,
-    insert_edp_boundary,
     insert_inflation_index,
 )
 
@@ -24,10 +23,6 @@ pytestmark = pytest.mark.integration
 EDP_ID = 1
 EDP_LABEL = "Test EDP"
 UNITS = 4
-WKT = (
-    "MULTIPOLYGON(((600000 300000, 601000 300000, 601000 301000, "
-    "600000 301000, 600000 300000)))"
-)
 
 
 def _iso(value: datetime) -> str:
@@ -45,7 +40,7 @@ def _job() -> ImpactAssessmentJob:
         reference="NRL-000001",
         boundary_geojson=BoundaryGeojson(
             boundary_geometry_original={"type": "Polygon", "coordinates": []},
-            intersecting_edps=[IntersectingEdp(label=EDP_LABEL)],
+            intersecting_edps=[IntersectingEdp(label=EDP_LABEL, edp_id=EDP_ID)],
         ),
         housingUnits=UNITS,
     )
@@ -57,7 +52,6 @@ def test_a_new_quote_is_priced_at_the_base_price_in_force_now(
     now = datetime.now(UTC)
     edp_start = date(now.year, 1, 1)
     _flat_indices(repository, now.year - 1, now.year)
-    insert_edp_boundary(repository, EDP_LABEL, WKT, edp_id=EDP_ID)
     insert_base_price(
         repository,
         effective_from=now - timedelta(days=400),
