@@ -36,3 +36,12 @@ def test_get_rejects_a_request_without_a_valid_api_key(client, mocker, api_key):
     response = client.get(f"{URL}/1", headers=headers)
 
     assert response.status_code == 401
+
+
+def test_list_rejects_a_request_without_a_valid_api_key(client, mocker):
+    app.dependency_overrides.pop(require_api_key, None)
+    mocker.patch.object(config, "impact_assessor_api_key", "expected-key")
+
+    response = client.get(URL)
+
+    assert response.status_code == 401
