@@ -39,12 +39,12 @@ def test_prices_the_edp_levy(client: TestClient, repository: Repository):
 
 
 def test_returns_the_priced_edp_id_and_name(client: TestClient, repository: Repository):
-    insert_base_price(repository)
+    insert_base_price(repository, edp_id=7)
 
-    response = client.post(URL, json=BODY)
+    response = client.post(URL, json=BODY | {"edpId": 7})
 
     assert response.status_code == 200
-    assert response.json()["edpId"] == 1
+    assert response.json()["edpId"] == 7
     assert response.json()["edpName"] == TEST_EDP_NAME
 
 
