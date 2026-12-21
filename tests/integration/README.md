@@ -15,9 +15,13 @@ Integration tests validate that the Repository correctly interacts with a live P
 
 ```
 tests/integration/
-├── README.md           # This file
-├── conftest.py         # Test fixtures (database, sample data)
-└── test_repository.py  # Repository query tests
+├── README.md      # This file
+├── conftest.py    # Test fixtures (database, sample data)
+├── assess/        # Assessment tests
+├── data_sync/     # Data sync tests
+│   └── conftest.py  # Dummy AWS credentials for LocalStack
+├── repositories/  # Repository query tests
+└── test_*.py      # API, migration and spatial query tests
 ```
 
 ## Running Integration Tests
@@ -30,21 +34,26 @@ uv run pytest -m integration
 uv run pytest -m integration -v
 
 # Run specific test file
-uv run pytest tests/integration/test_repository.py
+uv run pytest tests/integration/repositories/test_repository.py -m integration
 ```
 
 ## Prerequisites
 
 1. **Docker installed**
 2. **PostgreSQL with PostGIS running**
+3. **LocalStack running** on port 4566, for the `data_sync/` tests, which use its S3
 
 ```bash
-# Start PostgreSQL
-docker compose up -d
+# Start PostgreSQL and LocalStack
+docker compose up -d postgres localstack
 
-# Verify it's running
+# Verify they're running
 docker compose ps
 ```
+
+You don't need AWS credentials: `data_sync/conftest.py` sets dummy ones, replacing
+any in your shell. If LocalStack is not on `http://localhost:4566`, set
+`AWS_ENDPOINT_URL`.
 
 ## Test Database
 

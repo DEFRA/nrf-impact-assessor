@@ -39,10 +39,6 @@ export PYTHONPATH := .
 test: ## Run unit tests only (integration and regression excluded by default)
 	uv run pytest tests/ app/ -v
 
-# Dummy credentials so boto3 can sign requests to LocalStack (data_sync tests).
-# `?=` keeps real credentials if the caller already set them.
-test-integration: export AWS_ACCESS_KEY_ID ?= test
-test-integration: export AWS_SECRET_ACCESS_KEY ?= test
 test-integration: ## Run integration tests against the local test_nrf_impact DB
 	uv run pytest tests/integration/ -v -m integration
 
