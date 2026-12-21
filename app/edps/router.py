@@ -1,4 +1,5 @@
-"""EDP endpoints: read an EDP, including the housing units it can commit to."""
+"""EDP endpoints: list the EDPs and read one, including the housing units
+each can commit to."""
 
 from datetime import date
 from typing import Annotated
@@ -28,6 +29,17 @@ class EdpResponse(_CamelModel):
 def _get_repository() -> Repository:
     """Return the process-wide shared Repository."""
     return get_shared_repository()
+
+
+@router.get(
+    "/edps",
+    response_model_by_alias=True,
+    summary="List every EDP, including the housing units each can commit to",
+)
+def list_edps() -> list[EdpResponse]:
+    """Return every EDP, in id order."""
+    with _get_repository().session() as session:
+        return [EdpResponse.model_validate(edp) for edp in store.list_edps(session)]
 
 
 @router.get(
