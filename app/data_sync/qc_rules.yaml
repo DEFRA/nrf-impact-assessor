@@ -35,6 +35,9 @@ tables:
       columns: ["attributes.NAME"]
       source: json
       unique: false
+    # The LPA lookup reads the `name` column and fails for a boundary that
+    # overlaps an LPA without one, so guard that column directly.
+    non_blank_columns: ["name"]
     geometry: {expected_types: [Polygon, MultiPolygon], expected_srid: 27700}
 
   nn_catchments:
