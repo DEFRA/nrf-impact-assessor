@@ -2,7 +2,7 @@
 
 A PATCH that still fails after the client's retries raises out of the
 callback, so process_job raises and the consumer leaves the message on the
-queue for redelivery / DLQ, as it does for a missing charge.
+queue for redelivery / DLQ.
 """
 
 from unittest.mock import MagicMock
@@ -12,8 +12,8 @@ import pytest
 
 from app.models.enums import AssessmentType
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
-from app.orchestrator import JobOrchestrator, JobProcessingError, PricedLevy
-from tests.conftest import CALCULATED_AT, EDP_ID, EDP_NAME, make_levy_calculation
+from app.orchestrator import JobOrchestrator, JobProcessingError
+from tests.conftest import EDP_ID, EDP_NAME
 
 PAYLOAD = {"edps": [{"edpName": EDP_NAME}]}
 
@@ -26,10 +26,6 @@ def _job() -> ImpactAssessmentJob:
             intersecting_edps=[IntersectingEdp(label=EDP_NAME, edp_id=EDP_ID)],
         ),
     )
-
-
-def _priced() -> PricedLevy:
-    return PricedLevy(levy=make_levy_calculation(), calculated_at=CALCULATED_AT)
 
 
 @pytest.fixture
@@ -48,7 +44,7 @@ def orch(mocker) -> JobOrchestrator:
 
 
 def _send(orch: JobOrchestrator) -> None:
-    orch._send_results_callback(_job(), {"impact_summary": MagicMock()}, _priced())
+    orch._send_results_callback(_job(), {"impact_summary": MagicMock()})
 
 
 @pytest.mark.parametrize(
@@ -70,10 +66,10 @@ def test_a_failed_patch_raises(orch, error):
 def test_a_failure_building_the_payload_raises(orch, mocker):
     mocker.patch(
         "app.orchestrator.build_quote_patch_payload",
-        side_effect=ValueError("bad levy"),
+        side_effect=ValueError("bad payload"),
     )
 
-    with pytest.raises(ValueError, match="bad levy"):
+    with pytest.raises(ValueError, match="bad payload"):
         _send(orch)
 
     orch.backend_client.patch_quote.assert_not_called()
@@ -110,7 +106,6 @@ def test_nothing_to_send_raises(orch, mocker, domain_results, payload):
 
 
 def test_process_job_raises_when_the_quote_is_not_delivered(orch, mocker):
-    mocker.patch.object(JobOrchestrator, "_calculate_levy", return_value=_priced())
     mocker.patch("app.orchestrator.assert_reference_data_present")
     mocker.patch.object(
         JobOrchestrator, "_process_inline_geometry", return_value={"x": MagicMock()}
@@ -123,7 +118,6 @@ def test_process_job_raises_when_the_quote_is_not_delivered(orch, mocker):
 
 
 def test_process_job_raises_when_there_is_nothing_to_send(orch, mocker):
-    mocker.patch.object(JobOrchestrator, "_calculate_levy", return_value=_priced())
     mocker.patch("app.orchestrator.assert_reference_data_present")
     mocker.patch.object(
         JobOrchestrator, "_process_inline_geometry", return_value={"x": MagicMock()}

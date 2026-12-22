@@ -26,6 +26,7 @@ class BasePriceInForce(NamedTuple):
     base price."""
 
     edp_id: int
+    edp_name: str
     edp_start_date: date
     base_price_per_unit: Decimal
     base_price_effective_from: datetime
@@ -82,6 +83,7 @@ def get_levy_pricing_rows(
     price, edp, original, _ = rows[0]
     charge = BasePriceInForce(
         edp_id=edp.id,
+        edp_name=edp.name,
         edp_start_date=edp.start_date,
         base_price_per_unit=price.base_price,
         base_price_effective_from=price.effective_from.astimezone(UTC),

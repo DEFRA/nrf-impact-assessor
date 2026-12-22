@@ -1,8 +1,8 @@
-"""The levy calculation as nrf-backend and nrf-frontend receive it.
+"""The levy calculation as the recalculate endpoint returns it to nrf-backend
+and nrf-frontend.
 
-One model serves both the recalculate endpoint response and the quote PATCH
-payload, so the audit fields the frontend relays at check your answers and the
-ones sent when a quote is created cannot drift apart.
+LevyWire holds the levy's audit fields; LevyRecalculationResponse adds the EDP
+it priced.
 """
 
 from datetime import datetime
@@ -50,3 +50,19 @@ class LevyWire(BaseModel):
             calculator_version=levy.calculator_version,
             units=levy.units,
         )
+
+
+class LevyRecalculationResponse(LevyWire):
+    """The recalculate endpoint response: the levy and the EDP it priced, so
+    nrf-backend saves the EDP from the same response as the amounts."""
+
+    edp_id: int
+    edp_name: str
+
+    @classmethod
+    def from_calculation(
+        cls, levy: LevyCalculation, calculated_at: datetime
+    ) -> LevyRecalculationResponse:
+        """The levy with its EDP's id and current name."""
+        wire = LevyWire.from_calculation(levy, calculated_at)
+        return cls(**wire.model_dump(), edp_id=levy.edp_id, edp_name=levy.edp_name)

@@ -1,5 +1,7 @@
 """Unit tests for job message models."""
 
+from datetime import UTC, datetime
+
 import pytest
 from pydantic import ValidationError
 
@@ -99,8 +101,8 @@ def test_intersecting_edp():
 
 @pytest.mark.parametrize("edp_id", [None, 0, "abc", True, 1.0])
 def test_intersecting_edp_requires_a_positive_edp_id(edp_id):
-    """The levy is priced for the EDP the boundary check named, so a job
-    without its id cannot be priced."""
+    """The callback identifies the EDP the boundary check named, so a job
+    without its id cannot be attributed."""
     payload = {"label": "Test EDP", "edpId": edp_id}
 
     with pytest.raises(ValidationError, match="edpId"):
@@ -153,3 +155,18 @@ def test_catchments_on_the_job_are_ignored():
 
     assert edp.label == "Norfolk Fens east"
     assert not hasattr(edp, "catchments")
+
+
+def test_job_parses_the_impact_request_time():
+    job = ImpactAssessmentJob.model_validate(
+        {"reference": "NRL-000001", "impactRequestedAt": "2026-12-18T11:55:00.123Z"}
+    )
+
+    assert job.impact_requested_at == datetime(2026, 12, 18, 11, 55, 0, 123000, UTC)
+
+
+def test_job_rejects_an_impact_request_time_without_an_offset():
+    payload = {"reference": "NRL-000001", "impactRequestedAt": "2026-12-18T11:55:00"}
+
+    with pytest.raises(ValidationError, match="impactRequestedAt"):
+        ImpactAssessmentJob.model_validate(payload)

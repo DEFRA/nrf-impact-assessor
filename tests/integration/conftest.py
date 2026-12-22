@@ -21,6 +21,7 @@ from tests.conftest import EDP_ID
 CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"
 TEST_EDP_CAPACITY = 15780
+TEST_EDP_NAME = "Test EDP"
 
 # The 1 km square the spatial-intersection tests check against, in EPSG:27700.
 TEST_BOUNDARY_BOX = box(600000, 300000, 601000, 301000)
@@ -524,11 +525,12 @@ def insert_base_price(
         session.execute(
             text(
                 "INSERT INTO public.edps (id, name, start_date, capacity) "
-                "VALUES (:id, 'Test EDP', :start_date, :capacity) "
+                "VALUES (:id, :name, :start_date, :capacity) "
                 "ON CONFLICT (id) DO NOTHING"
             ),
             {
                 "id": edp_id,
+                "name": TEST_EDP_NAME,
                 "start_date": edp_start_date,
                 "capacity": TEST_EDP_CAPACITY,
             },

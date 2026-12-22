@@ -25,7 +25,7 @@ from app.calculators.levy import (
     LevyUnitsTooLargeError,
 )
 from app.levy.service import price_levy
-from app.levy.wire import LevyWire
+from app.levy.wire import LevyRecalculationResponse
 from app.repositories.engine import get_shared_repository
 from app.repositories.repository import Repository
 
@@ -155,7 +155,7 @@ def _recalculate(body: LevyRecalculationRequest) -> LevyCalculation | None:
         422: {"description": "Levy or units too large, or otherwise unavailable"},
     },
 )
-async def recalculate_levy(request: Request) -> LevyWire:
+async def recalculate_levy(request: Request) -> LevyRecalculationResponse:
     """Recalculate the levy for an EDP."""
     body = await _parse_request(request)
     try:
@@ -205,4 +205,4 @@ async def recalculate_levy(request: Request) -> LevyWire:
     )
     # Provisional is units x base price; the adjusted amount is it inflated to
     # the calculation year, or £0 when provisional is under £50.
-    return LevyWire.from_calculation(levy, calculated_at)
+    return LevyRecalculationResponse.from_calculation(levy, calculated_at)

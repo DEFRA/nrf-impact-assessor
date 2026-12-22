@@ -20,8 +20,6 @@ import logging
 import random
 import re
 import time
-from datetime import UTC, date, datetime
-from decimal import Decimal
 from uuid import uuid4
 
 import boto3
@@ -35,7 +33,6 @@ from shapely.geometry import mapping
 from sqlalchemy import func, select, text
 
 from app.assess._geometry import inject_job_fields
-from app.calculators.levy import LEVY_CALCULATOR_VERSION, LevyCalculation
 from app.clients.backend_client import BackendClient
 from app.clients.payload_mapper import build_quote_patch_payload
 from app.common.tracing import ctx_trace_id
@@ -471,24 +468,9 @@ def _build_stub_patch_payload(stub_edps: int = 1) -> dict:
         total=NutrientImpact(nitrogen_total_kg_yr=0.0, phosphorus_total_kg_yr=0.0),
         catchment_impacts=catchments,
     )
-    calculated_at = datetime.now(UTC)
-    stub_levy = LevyCalculation(
-        edp_id=1,
-        edp_start_date=date(2026, 1, 1),
-        calculator_version=LEVY_CALCULATOR_VERSION,
-        units=1,
-        base_price_per_unit=Decimal("2675.0000"),
-        base_price_effective_from=datetime(2026, 1, 1, tzinfo=UTC),
-        original_base_price_per_unit=Decimal("2675.0000"),
-        provisional_amount=Decimal("2675.00"),
-        original_base_amount=Decimal("2675.00"),
-        inflation_adjusted_amount=Decimal("2675.00"),
-    )
     payload = build_quote_patch_payload(
         [stub_result],
         [IntersectingEdp(label=_STUB_EDP_LABEL, edp_id=1)],
-        levy=stub_levy,
-        calculated_at=calculated_at,
     )
     if payload is None:
         msg = "Stub inputs produced no payload"
