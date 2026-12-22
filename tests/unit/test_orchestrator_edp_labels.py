@@ -5,7 +5,6 @@ which is a constituent site of an EDP rather than the EDP itself. The EDP name
 arrives on the job as `intersectingEdps[].label`.
 """
 
-from datetime import UTC, datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
@@ -20,7 +19,7 @@ from app.models.domain import (
 )
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
 from app.orchestrator import JobOrchestrator, JobProcessingError
-from tests.conftest import EDP_ID, EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME, IMPACT_REQUESTED_AT
 
 
 def _result() -> ImpactAssessmentResult:
@@ -57,6 +56,7 @@ def _result() -> ImpactAssessmentResult:
 def _job(labels: list[str]) -> ImpactAssessmentJob:
     return ImpactAssessmentJob(
         reference="NRL-000001",
+        impact_requested_at=IMPACT_REQUESTED_AT,
         boundary_geojson=BoundaryGeojson(
             boundary_geometry_original={"type": "Polygon", "coordinates": []},
             intersecting_edps=[
@@ -153,10 +153,7 @@ def test_callback_is_still_sent_when_the_catchment_query_fails():
 
 
 def test_callback_echoes_the_jobs_impact_request_time():
-    job = _job([EDP_NAME])
-    job.impact_requested_at = datetime(2026, 12, 18, 11, 55, tzinfo=UTC)
-
-    client = _run_callback(job)
+    client = _run_callback(_job([EDP_NAME]))
 
     payload = client.patch_quote.call_args.args[1]
-    assert payload["impactRequestedAt"] == "2026-12-18T11:55:00+00:00"
+    assert payload["impactRequestedAt"] == IMPACT_REQUESTED_AT.isoformat()

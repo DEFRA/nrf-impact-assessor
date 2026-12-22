@@ -48,7 +48,7 @@ def build_quote_patch_payload(
     intersecting_edps: list[IntersectingEdp],
     catchments: list[dict] | None = None,
     *,
-    impact_requested_at: datetime | None = None,
+    impact_requested_at: datetime,
 ) -> dict | None:
     """Build the PATCH body for nrf-backend from assessment results.
 
@@ -67,7 +67,6 @@ def build_quote_patch_payload(
             assessment ran on.
         impact_requested_at: The job's `impactRequestedAt`, echoed back so
             nrf-backend can ignore a callback older than its latest request.
-            Omitted when the job has none.
 
     Returns:
         Dict matching the nrf-backend PATCH /quotes/{reference} schema, or None
@@ -95,9 +94,7 @@ def build_quote_patch_payload(
         )
         return None
 
-    payload: dict = {
-        "edps": [_edp_entry(intersecting_edps[0], result, catchments or [])]
+    return {
+        "edps": [_edp_entry(intersecting_edps[0], result, catchments or [])],
+        "impactRequestedAt": impact_requested_at.isoformat(),
     }
-    if impact_requested_at is not None:
-        payload["impactRequestedAt"] = impact_requested_at.isoformat()
-    return payload

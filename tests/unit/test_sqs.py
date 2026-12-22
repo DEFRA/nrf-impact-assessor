@@ -13,7 +13,7 @@ from unittest.mock import MagicMock, patch
 import pytest
 
 from app.aws.sqs import SQSClient
-from tests.conftest import EDP_ID, EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME, IMPACT_REQUESTED_AT
 
 # -- Fixtures --
 
@@ -36,6 +36,7 @@ _INNER_JOB = {
     },
     "developmentTypes": ["housing"],
     "housingUnits": 25,
+    "impactRequestedAt": IMPACT_REQUESTED_AT.isoformat(),
 }
 
 
@@ -165,6 +166,25 @@ class TestUnsupportedCrs:
         """The normal case: geometry omits `crs`. Must remain valid."""
         job = _receive_one(sqs_client, _INNER_JOB)
         assert job.reference == "NRL-000001"
+
+
+class TestMissingImpactRequestTime:
+    def test_job_with_reference_but_no_request_time_is_skipped(self, sqs_client):
+        """The backend rejects a callback without the request time, so a job
+        lacking it is left on the queue, while a valid job in the same batch is
+        still returned."""
+        invalid = {k: v for k, v in _INNER_JOB.items() if k != "impactRequestedAt"}
+        sqs_client.sqs.receive_message.return_value = {
+            "Messages": [
+                {"ReceiptHandle": "rh-invalid", "Body": json.dumps(invalid)},
+                {"ReceiptHandle": "rh-valid", "Body": json.dumps(_INNER_JOB)},
+            ]
+        }
+
+        results = sqs_client.receive_messages()
+
+        assert [receipt_handle for _, receipt_handle in results] == ["rh-valid"]
+        sqs_client.sqs.delete_message.assert_not_called()
 
 
 class TestTracePropagation:

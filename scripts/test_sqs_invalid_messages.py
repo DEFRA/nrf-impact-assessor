@@ -73,6 +73,7 @@ def _valid_job(**overrides) -> dict:
         },
         "developmentTypes": ["housing"],
         "residentialBuildingCount": 25,
+        "impactRequestedAt": "2026-12-18T11:55:00.123Z",
     }
     job.update(overrides)
     return job

@@ -20,6 +20,7 @@ import logging
 import random
 import re
 import time
+from datetime import UTC, datetime
 from uuid import uuid4
 
 import boto3
@@ -324,6 +325,7 @@ def enqueue_to_sqs(request: WktEnqueueRequest) -> WktEnqueueResponse:
         development_types=[request.dwelling_type],
         residential_building_count=request.dwellings,
         trace_id=trace_id,
+        impact_requested_at=datetime.now(UTC),
     )
 
     try:
@@ -468,9 +470,11 @@ def _build_stub_patch_payload(stub_edps: int = 1) -> dict:
         total=NutrientImpact(nitrogen_total_kg_yr=0.0, phosphorus_total_kg_yr=0.0),
         catchment_impacts=catchments,
     )
+    # Now, so nrf-backend does not ignore it as overtaken by a later request
     payload = build_quote_patch_payload(
         [stub_result],
         [IntersectingEdp(label=_STUB_EDP_LABEL, edp_id=1)],
+        impact_requested_at=datetime.now(UTC),
     )
     if payload is None:
         msg = "Stub inputs produced no payload"

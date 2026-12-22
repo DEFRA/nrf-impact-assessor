@@ -13,7 +13,7 @@ import pytest
 from app.models.enums import AssessmentType
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
 from app.orchestrator import JobOrchestrator, JobProcessingError
-from tests.conftest import EDP_ID, EDP_NAME
+from tests.conftest import EDP_ID, EDP_NAME, IMPACT_REQUESTED_AT
 
 PAYLOAD = {"edps": [{"edpName": EDP_NAME}]}
 
@@ -21,6 +21,7 @@ PAYLOAD = {"edps": [{"edpName": EDP_NAME}]}
 def _job() -> ImpactAssessmentJob:
     return ImpactAssessmentJob(
         reference="NRL-000001",
+        impact_requested_at=IMPACT_REQUESTED_AT,
         boundary_geojson=BoundaryGeojson(
             boundary_geometry_original={"type": "Polygon", "coordinates": []},
             intersecting_edps=[IntersectingEdp(label=EDP_NAME, edp_id=EDP_ID)],
