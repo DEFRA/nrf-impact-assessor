@@ -168,6 +168,25 @@ class TestUnsupportedCrs:
         assert job.reference == "NRL-000001"
 
 
+class TestMissingImpactRequestTime:
+    def test_job_with_reference_but_no_request_time_is_skipped(self, sqs_client):
+        """The backend rejects a callback without the request time, so a job
+        lacking it is left on the queue, while a valid job in the same batch is
+        still returned."""
+        invalid = {k: v for k, v in _INNER_JOB.items() if k != "impactRequestedAt"}
+        sqs_client.sqs.receive_message.return_value = {
+            "Messages": [
+                {"ReceiptHandle": "rh-invalid", "Body": json.dumps(invalid)},
+                {"ReceiptHandle": "rh-valid", "Body": json.dumps(_INNER_JOB)},
+            ]
+        }
+
+        results = sqs_client.receive_messages()
+
+        assert [receipt_handle for _, receipt_handle in results] == ["rh-valid"]
+        sqs_client.sqs.delete_message.assert_not_called()
+
+
 class TestTracePropagation:
     def test_trace_id_extracted_from_sns_message_body(self, sqs_client):
         """SNS-wrapped message: body traceId survives unwrap -> job.trace_id."""

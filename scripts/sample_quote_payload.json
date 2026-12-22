@@ -20,5 +20,6 @@
       }
     ]
   },
-  "housingUnits": 25
+  "housingUnits": 25,
+  "impactRequestedAt": "2026-12-18T11:55:00.123Z"
 }

@@ -62,8 +62,12 @@ def test_quote_payload_from_camel_case():
 
 def test_quote_payload_invalid_reference():
     """Invalid reference format raises ValidationError."""
-    with pytest.raises(ValidationError):
-        ImpactAssessmentJob(reference="INVALID-REF")
+    with pytest.raises(ValidationError) as exc_info:
+        ImpactAssessmentJob(
+            reference="INVALID-REF", impact_requested_at=IMPACT_REQUESTED_AT
+        )
+
+    assert [error["loc"] for error in exc_info.value.errors()] == [("reference",)]
 
 
 def test_quote_payload_json_roundtrip():
