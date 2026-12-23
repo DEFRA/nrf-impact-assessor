@@ -3,7 +3,6 @@
 import logging
 from datetime import datetime
 
-from app.clients.bands import get_band
 from app.models.domain import ImpactAssessmentResult
 from app.models.job import IntersectingEdp
 
@@ -11,12 +10,7 @@ logger = logging.getLogger(__name__)
 
 
 def _amount_block(value: float) -> dict:
-    band = get_band(value)
-    return {
-        "amount": value,
-        "unit": "mg/I TP",
-        "band": {"min": band, "max": band},
-    }
+    return {"amount": value, "unit": "kg/yr"}
 
 
 def _impact_block(n_total: float, p_total: float) -> dict:
