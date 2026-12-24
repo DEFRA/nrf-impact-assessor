@@ -4,7 +4,6 @@ These rules extend the Python & FastAPI standards with geospatial-specific const
 
 ## Database and SQLAlchemy
 
-- Do not build SQL using unsafe string interpolation. Use SQLAlchemy expressions, parameters, or prepared statements.
 - Always consider query cardinality and indexes when adding spatial filters.
 - Do not load large result sets into memory unnecessarily. Use pagination, bounding boxes, limits, or streaming.
 - Avoid `SELECT *` in raw SQL. Be explicit about selected columns.
@@ -34,11 +33,6 @@ geometry: Mapped[Any] = mapped_column(
 - Prefer `geometry` over `geography` unless distance/area calculations on spheroidal coordinates are required.
 - Do not assume all geometries are valid. Use `ST_IsValid`, `ST_MakeValid`, or validation logic where needed.
 - Be explicit about CRS transformations.
-
-```python
-func.ST_Transform(Model.geom, 4326)
-```
-
 - Do not compare geometries in different SRIDs.
 - Do not silently transform geometries without documenting the source and target CRS.
 - Use `ST_Intersects`, `ST_Contains`, `ST_Within`, `ST_DWithin`, and bounding-box operators appropriately.
@@ -110,26 +104,11 @@ ST_AsGeoJSON(ST_Transform(Model.geom, 4326))
 ```
 
 - For Python-side serialization, use Shapely and Pydantic-compatible structures.
-
-```python
-mapping(shapely_geometry)
-```
-
 - Avoid returning huge GeoJSON payloads from APIs. Use limits, simplification, tiling, or pagination.
 
 ## Pydantic geometry schemas
 
 - For geometry payloads, be explicit about the expected format: GeoJSON geometry, GeoJSON Feature, WKT, bounding box, tile coordinates, or lat/lon pair.
-
-```python
-class BoundingBox(BaseModel):
-    minx: float
-    miny: float
-    maxx: float
-    maxy: float
-    srid: int = 4326
-```
-
 - Validate coordinate order clearly. For WGS84 coordinates, use longitude, latitude order.
 
 ```txt
@@ -221,15 +200,7 @@ SIMPLE_POLYGON_WKT = "POLYGON((-1 51, -1 52, 0 52, 0 51, -1 51))"
 
 ## Logging
 
-Include geospatial context in log entries where relevant:
-
-- SRID
-- bounding box or tile coordinate (where safe)
-- dataset/layer name
-- feature count
-- processing duration for spatial joins, CRS transformations, and large serialization steps
-
-Do not log large geometry payloads or full GeoJSON responses.
+- Log SRID, layer, feature count and duration for spatial work; never whole geometries.
 
 ## Documentation and comments
 
@@ -244,23 +215,3 @@ def calculate_area_m2(gdf: geopandas.GeoDataFrame) -> geopandas.GeoDataFrame:
     EPSG:27700 before area calculation.
     """
 ```
-
-## AI-generated code rules
-
-- When generating SQL or migrations, include spatial indexes and SRID definitions where needed.
-- When generating geospatial code, explicitly state CRS assumptions.
-- Do not silently change coordinate order or geometry type.
-- Do not introduce request-time GeoPandas processing for large datasets.
-- Prefer database-side spatial operations for API filtering.
-
-## Common mistakes to avoid
-
-- Calculating area or distance in EPSG:4326.
-- Forgetting SRID on geometry columns.
-- Mixing latitude/longitude and longitude/latitude order.
-- Loading an entire PostGIS table into memory.
-- Forgetting GIST indexes on spatial columns.
-- Applying `ST_Transform` to indexed columns in high-volume queries.
-- Returning huge GeoJSON responses without limits.
-- Over-mocking database/spatial behaviour in tests.
-- Trusting uploaded geospatial files without validation.
