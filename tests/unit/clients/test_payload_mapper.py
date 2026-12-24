@@ -110,12 +110,10 @@ def test_build_payload_derives_edp_from_result():
     assert edp_out["edpName"] == EDP_NAME
     assert "edpStartDate" not in edp_out
     assert "levyGbp" not in edp_out
-    assert edp_out["impact"]["nitrogenTotal"]["amount"] == 10.51  # NOSONAR
-    assert edp_out["impact"]["nitrogenTotal"]["unit"] == "mg/I TP"
-    assert edp_out["impact"]["nitrogenTotal"]["band"] == {"min": 4, "max": 4}
-    assert edp_out["impact"]["phosphorusTotal"]["amount"] == 2.30  # NOSONAR
-    assert edp_out["impact"]["phosphorusTotal"]["unit"] == "mg/I TP"
-    assert edp_out["impact"]["phosphorusTotal"]["band"] == {"min": 3, "max": 3}
+    assert edp_out["impact"] == {
+        "nitrogenTotal": {"amount": 10.51, "unit": "kg/yr"},
+        "phosphorusTotal": {"amount": 2.30, "unit": "kg/yr"},
+    }
 
 
 def test_build_payload_excludes_top_level_totals():
