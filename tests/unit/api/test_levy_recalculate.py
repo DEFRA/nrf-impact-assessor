@@ -14,6 +14,7 @@ from app.common.auth import API_KEY_HEADER, require_api_key
 from app.config import config
 from app.main import app
 from app.repositories.levy import LevyPricingRows
+from tests.conftest import EDP_NAME
 
 URL = "/levy/recalculate"
 VALID_BODY = {"edpId": 1, "units": 10, "requestDate": "2026-10-14T08:30:00Z"}
@@ -26,6 +27,7 @@ def _index(year: int, value: str = "400") -> SimpleNamespace:
 def _charge() -> SimpleNamespace:
     return SimpleNamespace(
         edp_id=1,
+        edp_name=EDP_NAME,
         edp_start_date=date(2026, 1, 1),
         base_price_per_unit=Decimal("2675.0000"),
         base_price_effective_from=datetime(2026, 1, 1, tzinfo=UTC),
@@ -73,6 +75,8 @@ def test_returns_the_levy_with_every_audit_field(client, db):
         "originalBaseChargePerUnit": 2675.0,
         "calculatorVersion": 1,
         "units": 10,
+        "edpId": 1,
+        "edpName": EDP_NAME,
     }
 
 

@@ -66,12 +66,14 @@ def _valid_job(**overrides) -> dict:
             "boundaryGeometryOriginal": json.loads(json.dumps(_VALID_GEOM)),
             "intersectingEdps": [
                 {
-                    "label": "Norfolk: Broads Special Area of Conservation (SAC) (Yare and Bure), Broadland Ramsar and River Wensum SAC Environmental Delivery Plan addressing nutrient pollution (2027 to 2037)"
+                    "label": "Norfolk: Broads Special Area of Conservation (SAC) (Yare and Bure), Broadland Ramsar and River Wensum SAC Environmental Delivery Plan addressing nutrient pollution (2027 to 2037)",
+                    "edpId": 1,
                 }
             ],
         },
         "developmentTypes": ["housing"],
         "residentialBuildingCount": 25,
+        "impactRequestedAt": "2026-12-18T11:55:00.123Z",
     }
     job.update(overrides)
     return job

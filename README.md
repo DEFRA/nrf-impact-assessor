@@ -266,6 +266,7 @@ matching `IMPACT_ASSESSOR_API_KEY`.
 | `GET: /assess/{job_id}` | Poll the status and result of a submitted assessment job |
 | `POST: /check-boundary` | Check whether an uploaded geometry intersects EDP areas |
 | `POST: /compare-boundaries` | Report whether two boundaries cover substantially the same land |
+| `POST: /boundary-lpas` | List the names of the LPAs a boundary overlaps |
 | `GET: /tiles/{layer}/{z}/{x}/{y}.mvt` | Mapbox Vector Tile for a reference layer |
 | `GET: /aerial_proxy/{z}/{x}/{y}` | Proxy a raster tile from the upstream aerial imagery source |
 | `POST: /wwtw/nearby` | Find WWTW catchments within a given distance of an RLB polygon |
@@ -274,6 +275,8 @@ matching `IMPACT_ASSESSOR_API_KEY`.
 | `POST: /base-prices` | Add a base price for an EDP |
 | `PATCH: /base-prices/{base_price_id}` | Update a base price |
 | `DELETE: /base-prices/{base_price_id}` | Delete a base price |
+| `GET: /edps` | List every EDP, including the housing units each can commit to |
+| `GET: /edps/{edp_id}` | Get an EDP, including the housing units it can commit to |
 | `GET: /inflation-indexes` | List every inflation index, newest charging year first |
 | `GET: /inflation-indexes/history` | List recorded inflation index additions, most recent first |
 | `POST: /inflation-indexes` | Add the index for a charging year that has not begun yet |
@@ -288,6 +291,7 @@ Conditional endpoints, mounted only when their feature flag is set:
 | `POST: /test/assess` | `API_TESTING_ENABLED=true` | Run an assessment synchronously from a WKT geometry — no S3 or polling |
 | `POST: /test/enqueue` | `API_TESTING_ENABLED=true` | Enqueue an SQS job message with the geometry embedded in the body |
 | `POST: /test/patch-backend` | `API_TESTING_ENABLED=true` | Fire a PATCH at nrf-backend via BackendClient (plumbing test) |
+| `PUT: /test/edps/{edp_id}/capacity` | `API_TESTING_ENABLED=true` | Set the housing units an EDP can commit to, so journey tests on a shared environment can't run out |
 | `POST: /admin/data-sync` | `DATA_SYNC_ENABLED=true` | Trigger a reference-data reload from S3 (see below) |
 | `GET: /admin/data-sync/{run_id}` | `DATA_SYNC_ENABLED=true` | Poll the status of a data-sync run |
 | `POST: /admin/data-sync/rollback` | `DATA_SYNC_ENABLED=true` | Roll back a completed data-sync run |

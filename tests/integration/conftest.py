@@ -11,14 +11,57 @@ from uuid import UUID, uuid4
 
 import geopandas as gpd
 import pytest
-from shapely.geometry import MultiPolygon, Polygon
+from shapely.geometry import MultiPolygon, Polygon, box
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
 from app.core.repository import Repository
+from tests.conftest import EDP_ID
 
 CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"
+TEST_EDP_CAPACITY = 15780
+TEST_EDP_NAME = "Test EDP"
+
+# The 1 km square the spatial-intersection tests check against, in EPSG:27700.
+TEST_BOUNDARY_BOX = box(600000, 300000, 601000, 301000)
+
+
+def bng_gdf(geom) -> gpd.GeoDataFrame:
+    """One geometry as a GeoDataFrame in EPSG:27700."""
+    return gpd.GeoDataFrame(geometry=[geom], crs=CRS_BNG)
+
+
+def insert_spatial_row(
+    repository: Repository,
+    table: str,
+    name: str | None,
+    wkt: str,
+    *,
+    version: int = 1,
+    attributes: dict | None = None,
+) -> str:
+    """Insert one polygon into a spatial reference table and return its id.
+
+    Every spatial layer shares the same columns, so one insert covers them
+    all. `wkt` is in EPSG:27700, and `name` may be None to test NULL handling.
+    """
+    if table not in REFERENCE_TABLES:
+        message = f"Not a reference table: {table}"
+        raise ValueError(message)
+    with repository.session() as session:
+        row_id = session.execute(
+            text(
+                f"INSERT INTO public.{table} "  # noqa: S608 - table is in REFERENCE_TABLES
+                "(id, version, geometry, name, attributes) VALUES "
+                "(gen_random_uuid(), :v, ST_GeomFromText(:wkt, 27700), :n, "
+                "cast(:a as jsonb)) RETURNING id"
+            ),
+            {"v": version, "wkt": wkt, "n": name, "a": json.dumps(attributes or {})},
+        ).scalar_one()
+        session.commit()
+    return str(row_id)
+
 
 # Every reference table an integration test may leave committed rows in.
 # Truncated before each test that declares `clean_reference_tables`.
@@ -442,17 +485,14 @@ def insert_edp_boundary(
     name: str,
     wkt: str,
     version: int = 1,
-    edp_id: int | None = None,
+    edp_id: int = EDP_ID,
 ) -> None:
-    """Insert one edp_boundary_layer row, carrying EDP_Id in attributes when
-    given.
+    """Insert one edp_boundary_layer row with its EDP_Name and EDP_Id.
 
-    Shared because the EDP lookup, intersection and base price tests each seed
-    their own boundaries at a chosen version.
+    Shared because the intersection and boundary check tests each seed their
+    own boundaries at a chosen version.
     """
-    attributes = {"EDP_Name": name}
-    if edp_id is not None:
-        attributes["EDP_Id"] = edp_id
+    attributes = {"EDP_Name": name, "EDP_Id": edp_id}
     with repository.session() as session:
         session.execute(
             text(
@@ -484,10 +524,16 @@ def insert_base_price(
     with repository.session() as session:
         session.execute(
             text(
-                "INSERT INTO public.edps (id, name, start_date) "
-                "VALUES (:id, 'Test EDP', :start_date) ON CONFLICT (id) DO NOTHING"
+                "INSERT INTO public.edps (id, name, start_date, capacity) "
+                "VALUES (:id, :name, :start_date, :capacity) "
+                "ON CONFLICT (id) DO NOTHING"
             ),
-            {"id": edp_id, "start_date": edp_start_date},
+            {
+                "id": edp_id,
+                "name": TEST_EDP_NAME,
+                "start_date": edp_start_date,
+                "capacity": TEST_EDP_CAPACITY,
+            },
         )
         base_price_id = session.execute(
             text(

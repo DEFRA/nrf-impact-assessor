@@ -3,7 +3,8 @@
 `/check-boundary` accepts a geometry file (.geojson, .kml, or .zip containing
 shapefile components) and checks whether the uploaded geometry intersects with
 EDP areas. `/compare-boundaries` accepts two GeoJSON boundaries and reports
-whether they cover substantially the same land.
+whether they cover substantially the same land. `/boundary-lpas` accepts one
+GeoJSON boundary and returns the local planning authorities it overlaps.
 """
 
 import asyncio
@@ -12,7 +13,13 @@ import logging
 from typing import Annotated, Any
 
 import geopandas as gpd
-from fastapi import APIRouter, Form, HTTPException, Request, UploadFile, status
+from fastapi import (
+    APIRouter,
+    Form,
+    Request,
+    UploadFile,
+    status,
+)
 from fastapi.responses import JSONResponse
 from geoalchemy2.functions import (
     ST_Area,
@@ -38,10 +45,18 @@ from sqlalchemy import exists, select
 from app.boundary.catchments import (
     find_intersecting_catchments as _find_intersecting_catchments,
 )
-from app.boundary.loading import WGS84, BoundaryRejectedError, load_boundary
+from app.boundary.loading import (
+    WGS84,
+    BoundaryRejectedError,
+    load_boundary,
+    load_boundary_with_facts,
+)
+from app.boundary.lpas import UnnamedLpaError, find_intersecting_lpas
 from app.boundary.validation import validate_coordinate_range
+from app.common.errors import ClientErrorLogLevel, LogFacts, LoggedHTTPException
 from app.config import ApiServerConfig
 from app.core.active_version import get_active_version
+from app.core.config import CONSTANTS
 from app.core.models import EdpBoundaryLayer, EdpExcludedAreas
 from app.core.repository import Repository
 from app.repositories.engine import get_shared_repository
@@ -54,25 +69,10 @@ _VALID_GEOM_TYPES = {"Polygon"}
 # which site caused it.
 _UNNAMED_EXCLUDED_AREA = "Unnamed exclusion area"
 
-# Smallest overlap with an exclusion zone that makes a boundary ineligible.
-#
-# An exact touch between a drawn boundary and a zone edge must not exclude, but
-# floating-point intersection rarely lands exactly: a shared edge can come back
-# with a sliver of area measured in square millimetres. This floor absorbs that
-# arithmetic noise so a boundary drawn deliberately along a zone edge stays
-# eligible.
-#
-# It is a noise floor, not a drawing-error allowance. At 0.001 m² (10 cm², a
-# 1 mm depth across 1 m of zone edge) any real contact clears it — including
-# the hand-drawn slips seen in reports, which run 0.005-0.008 m² at 8-12 cm
-# deep and are therefore excluded. Raising it towards 0.1 m² would forgive
-# those too; that is a policy decision, not a numerical one.
-_MIN_EXCLUSION_OVERLAP_SQM = 0.001
-
 # Furthest any point of the boundary may lie outside the EDP area before it
 # counts as a breach of the EDP's outer edge.
 #
-# A distance, not an area like _MIN_EXCLUSION_OVERLAP_SQM: a boundary traced
+# A distance, not an area like CONSTANTS.MIN_OVERLAP_SQM: a boundary traced
 # along the EDP edge overshoots it by coordinate noise along the whole traced
 # length, so any area floor is eventually exceeded by a long enough edge. It
 # bounds how far the boundary reaches out, never how wide the part outside is,
@@ -83,7 +83,7 @@ _MIN_EXCLUSION_OVERLAP_SQM = 0.001
 # outlines themselves, which are polygonised from a 50 m raster. Natural
 # England's rule is that any breach puts the boundary out, so this is a noise
 # floor only and must not grow into a drawing allowance. It deliberately
-# forgives a slip that _MIN_EXCLUSION_OVERLAP_SQM would not: an exclusion
+# forgives a slip that CONSTANTS.MIN_OVERLAP_SQM would not: an exclusion
 # protects a sensitive site, the EDP edge only bounds the scheme.
 _EDP_EDGE_TOLERANCE_M = 0.1
 
@@ -92,10 +92,9 @@ _EDP_EDGE_TOLERANCE_M = 0.1
 # answer does not depend on which boundary is passed first.
 _MIN_BOUNDARY_MATCH_RATIO = 0.95
 
-_SQM_PER_HECTARE = 10_000
-
 _BOUNDARY_ORIGINAL = "boundaryOriginal"
 _BOUNDARY_NEW = "boundaryNew"
+_BOUNDARY = "boundary"
 
 # Read after the name of the boundary at fault, e.g. "boundaryNew must not
 # contain holes". Codes shared with /check-boundary mean the same thing there.
@@ -104,6 +103,7 @@ _BOUNDARY_ERROR_MESSAGES = {
     "duplicate_vertices": "repeats the same point consecutively",
     "geometry_has_holes": "must not contain holes",
     "invalid_geometry": "has a missing or invalid geometry",
+    "missing_crs": "has coordinates that are not WGS84 but declares no CRS",
     "multiple_features": "must contain exactly one polygon",
     "no_polygon_found": "does not contain a polygon",
     "self_intersecting_geometry": "has edges that cross each other",
@@ -120,6 +120,10 @@ _config = ApiServerConfig()
 _max_upload_bytes = _config.max_upload_bytes
 # Each boundary in a comparison may be as large as an uploaded file.
 _max_compare_body_bytes = 2 * _max_upload_bytes
+# The boundary arrives as GeoJSON written out from the stored quote, which can
+# be larger than the KML or zipped shapefile /check-boundary accepted it from.
+# Refusing it would fail the lookup on every retry for that quote.
+_max_boundary_lpas_body_bytes = 2 * _max_upload_bytes
 
 
 def _get_repository() -> Repository:
@@ -233,6 +237,7 @@ class IntersectingEdp(_WireModel):
     """
 
     label: str | None
+    edp_id: int
     overlap_area_ha: float
     overlap_area_sqm: float
     overlap_percentage: float
@@ -269,7 +274,7 @@ def _compute_boundary_metadata(
     # always consistent with the bounds the map zooms to.
     return {
         "area": {
-            "hectares": round(area_sqm / 10_000, 4),
+            "hectares": round(area_sqm / CONSTANTS.SQUARE_METRES_PER_HECTARE, 4),
             "acres": round(area_sqm / 4_046.856, 4),
         },
         "perimeter": {
@@ -329,7 +334,7 @@ def _find_intersecting_excluded_areas(
     must be routed to HRA instead, so the caller treats a non-empty result as
     ineligibility.
 
-    The overlap must exceed `_MIN_EXCLUSION_OVERLAP_SQM` to count. The exclusion
+    The overlap must exceed `CONSTANTS.MIN_OVERLAP_SQM` to count. The exclusion
     zones are already buffered SSSI polygons, so a boundary that touches a zone
     edge lies outside the zone; the floor only absorbs the square-millimetre
     sliver an exact touch can leave behind. Any real entry, down to the
@@ -364,7 +369,7 @@ def _find_intersecting_excluded_areas(
                 # ~93ms against ~12ms, so it must stay off the common path.
                 ST_Intersects(EdpExcludedAreas.geometry, input_geom),
                 ST_Relate(EdpExcludedAreas.geometry, input_geom, "2********"),
-                overlap_area > _MIN_EXCLUSION_OVERLAP_SQM,
+                overlap_area > CONSTANTS.MIN_OVERLAP_SQM,
             )
             .distinct()
         )
@@ -380,12 +385,33 @@ def _find_intersecting_excluded_areas(
     )
 
 
+class EdpIdInvalidError(Exception):
+    """An intersected EDP polygon has no whole-number EDP_Id attribute."""
+
+
+def _edp_id_from(attributes: dict) -> int:
+    """The polygon's EDP_Id as an int, accepting a JSON number or digit text.
+
+    Data sync QC requires a whole-number EDP_Id over 0 on every polygon, so
+    anything else here is bad reference data: it is raised rather than guessed
+    at, because every later request (levy, capacity) names the EDP by this id.
+    """
+    raw = attributes.get("EDP_Id")
+    if isinstance(raw, int) and not isinstance(raw, bool) and raw > 0:
+        return raw
+    text = str(raw).strip() if isinstance(raw, str) else ""
+    if text.isdigit() and int(text) > 0:
+        return int(text)
+    msg = f"EDP polygon {attributes.get('EDP_Name')!r} has no valid EDP_Id: {raw!r}"
+    raise EdpIdInvalidError(msg)
+
+
 def _find_intersecting_edps(
     gdf: gpd.GeoDataFrame, repository: Repository
 ) -> list[dict]:
     """Query PostGIS for EDP boundary areas that intersect the uploaded geometry.
 
-    Only the name and overlap measures are returned. The EDP and intersection
+    Only the name, EDP id and overlap measures are returned. The EDP and intersection
     polygons are deliberately left out: no consumer draws them, and serialising
     them (an EDP boundary runs to tens of thousands of vertices) dominated both
     the query cost and the size of the JSON carried through to the quote job.
@@ -420,11 +446,14 @@ def _find_intersecting_edps(
     results = []
     for row in rows:
         area_sqm = row.intersection_area_sqm or 0.0
-        edp_name = (row.attributes or {}).get("EDP_Name")
+        attributes = row.attributes or {}
         results.append(
             {
-                "label": edp_name,
-                "overlapAreaHa": round(area_sqm / 10000.0, 4),
+                "label": attributes.get("EDP_Name"),
+                "edpId": _edp_id_from(attributes),
+                "overlapAreaHa": round(
+                    area_sqm / CONSTANTS.SQUARE_METRES_PER_HECTARE, 4
+                ),
                 "overlapAreaSqm": round(area_sqm, 2),
                 "overlapPercentage": round((area_sqm / input_area_sqm) * 100, 2)
                 if input_area_sqm > 0
@@ -551,6 +580,7 @@ def _build_invalid_geometry_response(
     },
 )
 async def check_boundary(
+    request: Request,
     geometry_file: UploadFile,
     boundary_filename: Annotated[str | None, Form()] = None,
 ) -> JSONResponse:
@@ -590,6 +620,7 @@ async def check_boundary(
     """
     content = await geometry_file.read(_max_upload_bytes + 1)
     if len(content) > _max_upload_bytes:
+        request.state.error_detail = "file_size_too_large"
         return _make_response(413, error="file_size_too_large")
 
     filename = geometry_file.filename or "input.geojson"
@@ -602,6 +633,11 @@ async def check_boundary(
             load_boundary, content, filename, boundary_filename
         )
     except BoundaryRejectedError as rejection:
+        # Logged by TraceIdMiddleware. A rejected boundary is logged as an
+        # error, unlike the routine client faults around it.
+        request.state.error_detail = rejection.code
+        request.state.error_log_facts = rejection.facts
+        request.state.error_log_level = "error"
         return await asyncio.to_thread(_build_rejection_response, rejection)
 
     return await asyncio.to_thread(_assess_boundary, gdf)
@@ -687,38 +723,90 @@ class CompareBoundariesResponse(_WireModel):
     boundaries_match: bool
 
 
-def _compare_error(
-    status_code: int, code: str, message: str, boundary: str | None = None
-) -> HTTPException:
-    """Build a client error that TraceIdMiddleware logs with its trace id.
+class BoundaryLpasRequest(BaseModel):
+    """One GeoJSON boundary: a bare geometry, Feature or FeatureCollection.
+
+    Coordinates are WGS84 unless the GeoJSON declares EPSG:27700 in a `crs`
+    member, as `boundaryGeometryOriginal` from /check-boundary does.
+    """
+
+    model_config = ConfigDict(alias_generator=to_camel, extra="forbid", strict=True)
+
+    boundary: dict[str, Any]
+
+
+class BoundaryLpasResponse(_WireModel):
+    """The local planning authorities a boundary overlaps, distinct and sorted."""
+
+    lpa_names: list[str]
+
+
+def _request_error(
+    status_code: int,
+    code: str,
+    message: str,
+    boundary: str | None = None,
+    *,
+    log_level: ClientErrorLogLevel = "warning",
+) -> LoggedHTTPException:
+    """Build an error that TraceIdMiddleware logs with its trace id.
 
     `detail` is written to the logs as well as returned, so it must never carry
     any part of the submitted geometry.
     """
-    return HTTPException(
-        status_code=status_code,
-        detail={"error": code, "boundary": boundary, "message": message},
+    return LoggedHTTPException(
+        status_code,
+        {"error": code, "boundary": boundary, "message": message},
+        log_level=log_level,
     )
 
 
-def _boundary_error(status_code: int, code: str, boundary: str) -> HTTPException:
-    """Build the error for a boundary that cannot be compared."""
+def _boundary_error(
+    status_code: int, code: str, boundary: str, facts: LogFacts
+) -> LoggedHTTPException:
+    """Build the error for a boundary that cannot be compared or looked up.
+
+    It is logged as an error, as a rejected boundary is on /check-boundary.
+    `facts` describe the boundary for the log line only: the app's
+    HTTPException handler passes them to TraceIdMiddleware, and they are not
+    returned.
+    """
     message = f"{boundary} {_BOUNDARY_ERROR_MESSAGES[code]}"
-    return _compare_error(status_code, code, message, boundary)
+    return LoggedHTTPException(
+        status_code,
+        {"error": code, "boundary": boundary, "message": message},
+        log_facts=facts,
+        log_level="error",
+    )
 
 
-async def _read_compare_body(request: Request) -> bytes:
-    """Read the request body, refusing to buffer more than the size limit."""
+async def _read_body(request: Request, max_bytes: int) -> bytes:
+    """Read the request body, refusing to buffer more than `max_bytes`."""
     body = bytearray()
     async for chunk in request.stream():
         body += chunk
-        if len(body) > _max_compare_body_bytes:
-            raise _compare_error(
+        if len(body) > max_bytes:
+            raise _request_error(
                 status.HTTP_413_CONTENT_TOO_LARGE,
                 "request_too_large",
-                f"Request body exceeds {_max_compare_body_bytes} bytes",
+                f"Request body exceeds {max_bytes} bytes",
             )
     return bytes(body)
+
+
+def _json_request_body(model: type[BaseModel]) -> dict[str, Any]:
+    """Document a request body that a handler reads and parses itself.
+
+    Those handlers take the raw Request, so FastAPI cannot infer the body.
+    """
+    return {
+        "requestBody": {
+            "required": True,
+            "content": {
+                "application/json": {"schema": model.model_json_schema(by_alias=True)}
+            },
+        }
+    }
 
 
 def _describe_request_fault(error: ErrorDetails) -> str:
@@ -733,14 +821,14 @@ def _describe_request_fault(error: ErrorDetails) -> str:
     return f"{field}: {error['msg']}" if field else error["msg"]
 
 
-def _parse_compare_request(body: bytes) -> CompareBoundariesRequest:
+def _parse_request[T: BaseModel](body: bytes, model: type[T]) -> T:
     """Validate the request, naming each fault without echoing the input.
 
     Parsed here rather than by FastAPI because its default 422 returns the
     submitted input, which would put the boundaries in the response and logs.
     """
     try:
-        return CompareBoundariesRequest.model_validate_json(body)
+        return model.model_validate_json(body)
     except ValidationError as e:
         faults = dict.fromkeys(
             _describe_request_fault(error)
@@ -748,43 +836,47 @@ def _parse_compare_request(body: bytes) -> CompareBoundariesRequest:
                 include_url=False, include_context=False, include_input=False
             )
         )
-        raise _compare_error(
+        raise _request_error(
             status.HTTP_400_BAD_REQUEST, "invalid_request", "; ".join(faults)
         ) from None
 
 
-def _load_comparison_boundary(geojson: dict[str, Any], boundary: str) -> BaseGeometry:
+def _load_single_boundary(geojson: dict[str, Any], boundary: str) -> BaseGeometry:
     """Parse and validate one boundary, returning it in British National Grid.
 
     Applies the /check-boundary rules, plus two of its own:
 
-    - A second polygon is refused rather than ignored, as a comparison that
-      left out part of a boundary could report a false match.
+    - A second polygon is refused rather than ignored, as a comparison or LPA
+      lookup that left out part of a boundary could give a wrong answer.
     - Coordinates must land on the grid once projected. A legal WGS84 point can
       fall far outside it, which /check-boundary can report as outside any EDP
       but would compare here as a real place.
 
     Raises:
-        HTTPException: If the boundary cannot be compared.
+        HTTPException: If the boundary cannot be compared or looked up.
     """
     try:
-        gdf = load_boundary(json.dumps(geojson).encode("utf-8"), "boundary.geojson")
+        gdf, facts = load_boundary_with_facts(
+            json.dumps(geojson).encode("utf-8"), "boundary.geojson"
+        )
     except BoundaryRejectedError as rejection:
-        raise _boundary_error(rejection.status_code, rejection.code, boundary) from None
+        raise _boundary_error(
+            rejection.status_code, rejection.code, boundary, rejection.facts
+        ) from None
 
     comparison_error = (
         "multiple_features" if len(gdf) > 1 else validate_coordinate_range(gdf)
     )
     if comparison_error:
-        raise _boundary_error(400, comparison_error, boundary)
+        raise _boundary_error(400, comparison_error, boundary, facts)
 
     return gdf.geometry.iloc[0]
 
 
 def _compare_boundaries(body: CompareBoundariesRequest) -> CompareBoundariesResponse:
     """Measure how much of two boundaries is common to both."""
-    original = _load_comparison_boundary(body.boundary_original, _BOUNDARY_ORIGINAL)
-    new = _load_comparison_boundary(body.boundary_new, _BOUNDARY_NEW)
+    original = _load_single_boundary(body.boundary_original, _BOUNDARY_ORIGINAL)
+    new = _load_single_boundary(body.boundary_new, _BOUNDARY_NEW)
 
     overlap_ratio = original.intersection(new).area / original.union(new).area
     boundaries_match = overlap_ratio >= _MIN_BOUNDARY_MATCH_RATIO
@@ -797,8 +889,8 @@ def _compare_boundaries(body: CompareBoundariesRequest) -> CompareBoundariesResp
         boundaries_match,
         overlap_ratio,
         _MIN_BOUNDARY_MATCH_RATIO,
-        original.area / _SQM_PER_HECTARE,
-        new.area / _SQM_PER_HECTARE,
+        original.area / CONSTANTS.SQUARE_METRES_PER_HECTARE,
+        new.area / CONSTANTS.SQUARE_METRES_PER_HECTARE,
     )
     return CompareBoundariesResponse(boundaries_match=boundaries_match)
 
@@ -806,16 +898,7 @@ def _compare_boundaries(body: CompareBoundariesRequest) -> CompareBoundariesResp
 @router.post(
     "/compare-boundaries",
     response_model_by_alias=True,
-    openapi_extra={
-        "requestBody": {
-            "required": True,
-            "content": {
-                "application/json": {
-                    "schema": CompareBoundariesRequest.model_json_schema(by_alias=True)
-                }
-            },
-        }
-    },
+    openapi_extra=_json_request_body(CompareBoundariesRequest),
     responses={
         400: {"description": "Malformed request, or a boundary is invalid"},
         413: {"description": "Request body too large"},
@@ -828,5 +911,49 @@ async def compare_boundaries(request: Request) -> CompareBoundariesResponse:
     They match when at least 95% of their combined area is common to both.
     Neither is checked against EDP areas, and nothing is stored.
     """
-    body = _parse_compare_request(await _read_compare_body(request))
+    body = _parse_request(
+        await _read_body(request, _max_compare_body_bytes), CompareBoundariesRequest
+    )
     return await asyncio.to_thread(_compare_boundaries, body)
+
+
+def _find_boundary_lpas(body: BoundaryLpasRequest) -> BoundaryLpasResponse:
+    """Look up the LPAs for one boundary."""
+    geometry = _load_single_boundary(body.boundary, _BOUNDARY)
+    gdf = gpd.GeoDataFrame(geometry=[geometry], crs="EPSG:27700")
+    try:
+        lpa_names = find_intersecting_lpas(gdf, _get_repository())
+    except UnnamedLpaError:
+        # Logged with the row ids where it was raised. A 500, not a client
+        # error: the boundary is fine, the LPA data is not.
+        raise _request_error(
+            status.HTTP_500_INTERNAL_SERVER_ERROR,
+            "unnamed_lpa",
+            "An LPA the boundary overlaps has no name",
+            log_level="error",
+        ) from None
+    return BoundaryLpasResponse(lpa_names=lpa_names)
+
+
+@router.post(
+    "/boundary-lpas",
+    response_model_by_alias=True,
+    openapi_extra=_json_request_body(BoundaryLpasRequest),
+    responses={
+        400: {"description": "Malformed request, or the boundary is invalid"},
+        413: {"description": "Request body too large"},
+        422: {"description": "The boundary uses an unsupported CRS"},
+        500: {"description": "An LPA the boundary overlaps has no name"},
+    },
+)
+async def boundary_lpas(request: Request) -> BoundaryLpasResponse:
+    """Return the names of the local planning authorities a boundary overlaps.
+
+    Any shared area counts; an LPA that only shares an edge with the boundary
+    does not. The list is empty when no LPA overlaps the boundary. Nothing is
+    stored.
+    """
+    body = _parse_request(
+        await _read_body(request, _max_boundary_lpas_body_bytes), BoundaryLpasRequest
+    )
+    return await asyncio.to_thread(_find_boundary_lpas, body)

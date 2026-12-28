@@ -833,6 +833,13 @@
         "primary_key": false,
         "server_default": null,
         "type": "DATE"
+      },
+      {
+        "name": "capacity",
+        "nullable": false,
+        "primary_key": false,
+        "server_default": null,
+        "type": "INTEGER"
       }
     ],
     "constraints": [
@@ -841,6 +848,11 @@
           "id"
         ],
         "kind": "primary_key"
+      },
+      {
+        "kind": "check",
+        "name": "ck_edps_capacity",
+        "sql": "capacity > 0"
       }
     ],
     "indexes": []

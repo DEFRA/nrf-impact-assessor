@@ -1,19 +1,26 @@
 """Job message schema for SQS-based worker coordination."""
 
-from pydantic import BaseModel, Field
+from typing import Self
+
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 
 class IntersectingEdp(BaseModel):
     """An EDP that intersects with the development boundary.
 
     `/check-boundary` no longer emits `n2k_site_name` (it duplicated `label`)
-    or the EDP/intersection polygons. Pydantic ignores unknown keys, so
-    messages queued before that change still parse — and so the catchments the
-    backend sends alongside the label are ignored here: the callback recomputes
-    them rather than echoing them back.
+    or the EDP/intersection polygons. Pydantic ignores unknown keys, so the
+    catchments the backend sends alongside the label are ignored here: the
+    callback recomputes them rather than echoing them back. The EDP is
+    identified by `edpId`, as the boundary check reported it; `label` is only
+    its display name. Messages queued before `edpId` was added have no id and
+    are rejected, which is safe only while there is no production data.
     """
 
     label: str
+    edp_id: int = Field(alias="edpId", gt=0, strict=True)
+
+    model_config = {"populate_by_name": True}
 
 
 class BoundaryGeojson(BaseModel):
@@ -46,6 +53,19 @@ class ImpactAssessmentJob(BaseModel):
         default=None, alias="wasteWaterTreatmentWorksId"
     )
     trace_id: str | None = Field(default=None, alias="traceId")
+    # When nrf-backend requested this assessment. Echoed in the callback so the
+    # backend can ignore one that a later request has overtaken, and required
+    # with a reference, since the backend rejects a callback without it.
+    impact_requested_at: AwareDatetime | None = Field(
+        default=None, alias="impactRequestedAt"
+    )
+
+    @model_validator(mode="after")
+    def _require_request_time_with_reference(self) -> Self:
+        if self.reference is not None and self.impact_requested_at is None:
+            msg = "impactRequestedAt is required when the job has a reference"
+            raise ValueError(msg)
+        return self
 
     model_config = {
         "populate_by_name": True,
@@ -67,12 +87,14 @@ class ImpactAssessmentJob(BaseModel):
                     },
                     "intersectingEdps": [
                         {
-                            "label": "Norfolk: Broads Special Area of Conservation (SAC) (Yare and Bure), Broadland Ramsar and River Wensum SAC Environmental Delivery Plan addressing nutrient pollution (2027 to 2037)"
+                            "label": "Norfolk: Broads Special Area of Conservation (SAC) (Yare and Bure), Broadland Ramsar and River Wensum SAC Environmental Delivery Plan addressing nutrient pollution (2027 to 2037)",
+                            "edpId": 1,
                         }
                     ],
                 },
                 "developmentTypes": ["housing"],
                 "housingUnits": 25,
+                "impactRequestedAt": "2026-12-18T11:55:00.123Z",
             }
         },
     }

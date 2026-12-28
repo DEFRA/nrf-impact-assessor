@@ -32,6 +32,16 @@ EDP_NAME = (
     "Broadland Ramsar and River Wensum SAC Environmental Delivery Plan "
     "addressing nutrient pollution (2027 to 2037)"
 )
+# The EDP_Id the edp_boundary_extents GeoPackage carries for that EDP.
+EDP_ID = 1
+# When nrf-backend requested an impact assessment, as its SNS message carries
+# it and as a job holds it
+IMPACT_REQUESTED_AT_JSON = "2026-12-18T11:55:00.123Z"
+IMPACT_REQUESTED_AT = datetime(2026, 12, 18, 11, 55, 0, 123000, tzinfo=UTC)
+
+# LPA names as lpa_boundaries.name holds them.
+LPA_BROADLAND = "Broadland District"
+LPA_NORTH_NORFOLK = "North Norfolk District"
 
 
 CALCULATED_AT = datetime(2026, 9, 14, 10, 30, 15, tzinfo=UTC)
@@ -41,6 +51,7 @@ def make_levy_calculation(**overrides) -> LevyCalculation:
     """Build a LevyCalculation; pass overrides for the fields a test cares about."""
     fields = {
         "edp_id": 1,
+        "edp_name": EDP_NAME,
         "edp_start_date": date(2026, 1, 1),
         "calculator_version": 1,
         "units": 10,

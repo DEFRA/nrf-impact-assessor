@@ -14,7 +14,7 @@ import pandas as pd
 
 from app.core import timings
 from app.core.active_version import get_active_version
-from app.core.config import DebugConfig
+from app.core.config import CONSTANTS, DebugConfig
 from app.core.debug import save_debug_gdf
 from app.core.models import (
     LpaBoundaries,
@@ -28,7 +28,7 @@ from app.nutrient.calculators import (
     calculate_land_use_uplift,
     calculate_wastewater_load,
 )
-from app.nutrient.config import CONSTANTS, AssessmentConfig, RequiredColumns
+from app.nutrient.config import AssessmentConfig, RequiredColumns
 
 logger = logging.getLogger(__name__)
 

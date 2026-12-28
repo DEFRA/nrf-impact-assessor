@@ -1,22 +1,7 @@
-"""Nutrient assessment settings, physical constants and input column names."""
-
-from dataclasses import dataclass
+"""Nutrient assessment settings and input column names."""
 
 from pydantic import Field
 from pydantic_settings import BaseSettings, SettingsConfigDict
-
-
-@dataclass(frozen=True)
-class PhysicalConstants:
-    """Physical and mathematical constants used in impact calculations."""
-
-    CRS_BRITISH_NATIONAL_GRID: str = "EPSG:27700"
-    DAYS_PER_YEAR: float = 365.25
-    SQUARE_METRES_PER_HECTARE: float = 10_000.0
-    MILLIGRAMS_PER_KILOGRAM: float = 1_000_000.0
-
-
-CONSTANTS = PhysicalConstants()
 
 
 class GreenspaceConfig(BaseSettings):

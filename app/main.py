@@ -14,11 +14,13 @@ from app.assess.router import router as assess_router
 from app.base_prices.router import router as base_prices_router
 from app.boundary.router import router as boundary_router
 from app.common.auth import require_api_key
+from app.common.errors import LoggedHTTPException
 from app.common.mongo import get_mongo_client
 from app.common.tls import cleanup_cert_files, init_custom_certificates
 from app.common.tracing import TraceIdMiddleware
 from app.config import ApiServerConfig, DatabaseSettings, DataSyncConfig, config
 from app.data_sync.service import log_startup_table_status
+from app.edps.router import router as edps_router
 from app.health.router import router as health_router
 from app.inflation_indexes.router import router as inflation_indexes_router
 from app.levy.router import router as levy_router
@@ -77,6 +79,10 @@ app = FastAPI(title="NRF Impact Assessor API", lifespan=lifespan)
 @app.exception_handler(HTTPException)
 async def http_exception_handler(request: Request, exc: HTTPException) -> Response:
     request.state.error_detail = exc.detail
+    if isinstance(exc, LoggedHTTPException):
+        # Logged by TraceIdMiddleware, never returned.
+        request.state.error_log_facts = exc.log_facts
+        request.state.error_log_level = exc.log_level
     return await default_http_exception_handler(request, exc)
 
 
@@ -97,14 +103,22 @@ app.include_router(aerial_proxy_router, dependencies=protected_dependencies)
 app.include_router(wwtw_router, dependencies=protected_dependencies)
 app.include_router(levy_router, dependencies=protected_dependencies)
 app.include_router(base_prices_router, dependencies=protected_dependencies)
+app.include_router(edps_router, dependencies=protected_dependencies)
 app.include_router(inflation_indexes_router, dependencies=protected_dependencies)
 
 if ApiServerConfig().testing_enabled:
+    from app.test.edp_capacity import router as edp_capacity_router
     from app.test.router import router as test_router
 
     logger.info("API_TESTING_ENABLED=true: mounting /test/* endpoints")
     app.include_router(
         test_router,
+        prefix="/test",
+        tags=["test"],
+        dependencies=protected_dependencies,
+    )
+    app.include_router(
+        edp_capacity_router,
         prefix="/test",
         tags=["test"],
         dependencies=protected_dependencies,
