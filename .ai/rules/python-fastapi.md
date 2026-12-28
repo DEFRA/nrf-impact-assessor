@@ -11,7 +11,7 @@ alwaysApply: true
 - Target Python 3.14 and use modern standard-library typing syntax.
 - Prefer functional, declarative patterns; avoid classes unless they provide clear value.
 - Favour modularisation and iteration over duplication.
-- Do not redefine a constant another `app/` module or `app/config.py` already holds (e.g. a square-metres-per-hectare factor); import it.
+- Do not redefine a constant another `app/` module or `app/core/config.py` already holds (e.g. a square-metres-per-hectare factor); import it.
 - Name variables descriptively using auxiliary verbs: `is_active`, `has_permission`, `should_retry`.
 - Use lowercase with underscores for all new Python file and directory names.
 - Apply the RORO pattern (Receive an Object, Return an Object) for non-trivial function boundaries.
