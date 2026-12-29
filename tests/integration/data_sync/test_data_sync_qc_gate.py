@@ -206,6 +206,14 @@ def _table_counts(conn) -> dict[str, int]:
     }
 
 
+@pytest.fixture(autouse=True)
+def clean_sync_state(test_engine):
+    """Reset the sync state around each test, even when an assertion fails."""
+    _reset_sync_state(test_engine)
+    yield
+    _reset_sync_state(test_engine)
+
+
 @pytest.fixture
 def data_sync_env(monkeypatch):
     """Point the sync at the test database and the localstack bucket."""
@@ -251,7 +259,6 @@ def test_bad_manifest_rolls_back_every_table_and_records_per_table_detail(
 
     manifest = _publish(s3_localstack, dumps, "20260701_120000")
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=False)
@@ -282,8 +289,6 @@ def test_bad_manifest_rolls_back_every_table_and_records_per_table_detail(
     assert history_by_table["wwtw_catchments"].status == "failed"
     assert "blocked by QC failure" in history_by_table["wwtw_catchments"].status_detail
 
-    _reset_sync_state(test_engine)
-
 
 def test_good_manifest_passes_qc_and_promotes_every_table(
     test_engine, s3_localstack, data_sync_env
@@ -296,7 +301,6 @@ def test_good_manifest_passes_qc_and_promotes_every_table(
     """
     manifest = _publish(s3_localstack, _good_dumps(), "20260701_130000")
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=True)
@@ -320,8 +324,6 @@ def test_good_manifest_passes_qc_and_promotes_every_table(
     assert {row.table_name for row in history} == set(_ALL_TABLES)
     assert all(row.status == "success" for row in history)
 
-    _reset_sync_state(test_engine)
-
 
 def _insert_row(conn, table: str, columns: str, values: str) -> None:
     conn.execute(text(f"INSERT INTO public.{table} ({columns}) VALUES ({values})"))  # noqa: S608
@@ -342,7 +344,6 @@ def test_subset_qc_referential_uses_active_version_not_retained_inactive(
     version 2, carrying "NEW"). A subset sync of lookup_table whose wwtw_lookup
     references subcatchment "OLD" must fail QC.
     """
-    _reset_sync_state(test_engine)
     geom = _good_geom("subcatchments")
     with test_engine.begin() as conn:
         # wwtw_catchments / nn_catchments: one active row each carrying the
@@ -422,8 +423,6 @@ def test_subset_qc_referential_uses_active_version_not_retained_inactive(
     assert "referential_rates_lookup_nn_catchment" not in (run_row.error or "")
     assert lookup_count == 0
 
-    _reset_sync_state(test_engine)
-
 
 def test_row_count_floor_uses_active_version_not_rolled_back_max(
     test_engine, s3_localstack, data_sync_env, monkeypatch
@@ -443,7 +442,6 @@ def test_row_count_floor_uses_active_version_not_rolled_back_max(
     """
     monkeypatch.setenv("DATA_SYNC_TABLES", '["gcn_ponds"]')
 
-    _reset_sync_state(test_engine)
     geom = _good_geom("gcn_ponds")
     with test_engine.begin() as conn:
         for i in range(10):  # version 1: the good, active load
@@ -502,8 +500,6 @@ def test_row_count_floor_uses_active_version_not_rolled_back_max(
     assert "of previous 10" in (run_row.error or "")
     assert active == 1  # nothing promoted
 
-    _reset_sync_state(test_engine)
-
 
 @pytest.mark.parametrize(
     ("table", "case", "version", "name", "attributes", "expected_rule"),
@@ -561,7 +557,6 @@ def test_unusable_name_fails_qc(
 
     manifest = _publish(s3_localstack, dumps, version)
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=True)
@@ -585,8 +580,6 @@ def test_unusable_name_fails_qc(
     assert expected_rule in detail.status_detail
     assert count == 0, "a QC failure must leave the table empty"
 
-    _reset_sync_state(test_engine)
-
 
 def test_edp_boundary_without_edp_id_fails_qc(
     test_engine, s3_localstack, data_sync_env
@@ -599,7 +592,6 @@ def test_edp_boundary_without_edp_id_fails_qc(
 
     manifest = _publish(s3_localstack, dumps, "20260701_170000")
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=True)
@@ -618,8 +610,6 @@ def test_edp_boundary_without_edp_id_fails_qc(
     assert detail.status == "failed"
     assert "attributes.EDP_Id" in detail.status_detail
 
-    _reset_sync_state(test_engine)
-
 
 @pytest.mark.parametrize("edp_id", [1.0, 0, "", "abc", True])
 def test_edp_boundary_with_an_invalid_edp_id_fails_qc(
@@ -636,7 +626,6 @@ def test_edp_boundary_with_an_invalid_edp_id_fails_qc(
 
     manifest = _publish(s3_localstack, dumps, "20260701_180000")
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=True)
@@ -654,5 +643,3 @@ def test_edp_boundary_with_an_invalid_edp_id_fails_qc(
     assert run_row.status == "failed"
     assert detail.status == "failed"
     assert "positive_integer:" in detail.status_detail
-
-    _reset_sync_state(test_engine)
