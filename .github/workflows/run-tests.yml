@@ -31,8 +31,22 @@ jobs:
           --health-timeout 5s
           --health-retries 10
           --health-start-period 30s
+      localstack:
+        image: localstack/localstack:4.12.0
+        env:
+          SERVICES: s3
+        ports:
+          - 4566:4566
+        options: >-
+          --health-cmd "curl -sf localhost:4566/_localstack/health"
+          --health-interval 5s
+          --health-timeout 5s
+          --health-retries 20
 
     env:
+      AWS_REGION: eu-west-2
+      AWS_DEFAULT_REGION: eu-west-2
+      AWS_ENDPOINT_URL: http://localhost:4566
       DB_HOST: localhost
       DB_PORT: "5432"
       DB_USER: postgres
