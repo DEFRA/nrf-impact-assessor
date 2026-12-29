@@ -6,6 +6,9 @@ with its imports renamed to the published names, and installs each one into its
 own clean virtual environment. In each environment it then checks imports,
 declared dependencies and the package's own tests. ``app/`` is only read.
 
+Dependencies install at the versions in ``uv.lock``, so this does not test the
+oldest or newest versions each package allows.
+
     uv run python scripts/check_package_isolation.py
     uv run python scripts/check_package_isolation.py --database-url postgresql+psycopg2://...
 
@@ -16,6 +19,7 @@ files. It must point at a database holding only ``tests/data/fixtures/``, see
 
 import argparse
 import ast
+import os
 import re
 import shutil
 import subprocess
@@ -33,7 +37,19 @@ SERVICE_ONLY = {"boto3", "fastapi", "moto", "pymongo", "uvicorn", "alembic"}
 # Distributions whose import name differs from their own name.
 IMPORT_NAMES = {"psycopg2-binary": "psycopg2"}
 # Needed at runtime but never imported by name: SQLAlchemy loads the driver.
+# LOAD_DRIVER checks it is installed.
 LOADED_INDIRECTLY = {"psycopg2"}
+# Settings that would change what a package does or which code it imports.
+CLEARED_SETTINGS = (
+    "PYTHONPATH",
+    "VIRTUAL_ENV",
+    "IAT_",
+    "GS_",
+    "SUDS_",
+    "GCN_",
+    "SPATIAL_CACHE_",
+    "DEBUG_OUTPUT",
+)
 
 
 @dataclass(frozen=True)
@@ -80,10 +96,22 @@ print(f"{len(names) + 1} modules imported")
 """
 
 
+LOAD_DRIVER = """
+from nrf_impact_core.repository import Repository
+Repository.from_url("postgresql+psycopg2://localhost/unused").close()
+print("psycopg2 loads")
+"""
+
+
 def run(*command: str | Path, cwd: Path) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 - fixed commands built in this file
         [str(part) for part in command],
         cwd=cwd,
+        env={
+            key: value
+            for key, value in os.environ.items()
+            if not key.upper().startswith(CLEARED_SETTINGS)
+        },
         capture_output=True,
         text=True,
         check=False,
@@ -101,6 +129,9 @@ def must_run(*command: str | Path, cwd: Path) -> str:
 def copy_renamed(source: Path, destination: Path) -> None:
     """Copy Python files, renaming app.<package> to the published import name."""
     files = [source] if source.is_file() else sorted(source.rglob("*.py"))
+    if not files:
+        message = f"No Python files at {source}"
+        raise FileNotFoundError(message)
     for file in files:
         relative = Path(file.name) if source.is_file() else file.relative_to(source)
         text = file.read_text()
@@ -122,7 +153,11 @@ def build_wheel(package: Package, work: Path) -> Path:
 
 
 def undeclared_imports(package: Package) -> tuple[set[str], set[str]]:
-    """Third-party imports missing from pyproject.toml, and unused declarations."""
+    """Imports missing from pyproject.toml, and unused declarations.
+
+    An import of the service, or of another assessment, counts as missing even
+    inside a function, where importing the module would not reveal it.
+    """
     pyproject = tomllib.loads(
         (ROOT / "packages" / package.name / "pyproject.toml").read_text()
     )
@@ -139,11 +174,14 @@ def undeclared_imports(package: Package) -> tuple[set[str], set[str]]:
             elif isinstance(node, ast.ImportFrom) and node.module:
                 names = [node.module]
             for name in names:
-                if name.startswith("app.core"):
+                parts = name.split(".")
+                if parts[0] != "app":
+                    imported.add(parts[0])
+                elif parts[:2] == ["app", "core"]:
                     imported.add("nrf_impact_core")
-                else:
-                    imported.add(name.split(".")[0])
-    imported -= set(sys.stdlib_module_names) | {"app", package.module}
+                elif "/".join(parts[:2]) != package.source:
+                    imported.add(name)
+    imported -= set(sys.stdlib_module_names) | {package.module}
     return imported - declared, declared - imported - LOADED_INDIRECTLY
 
 
@@ -184,7 +222,10 @@ def check_package(
     result = run(python, "-I", "-c", IMPORT_EVERY_MODULE, package.module, cwd=home)
     record("imports", result.returncode == 0, result.stdout or result.stderr)
 
-    if database_url:
+    result = run(python, "-I", "-c", LOAD_DRIVER, cwd=home)
+    record("database driver", result.returncode == 0, result.stdout or result.stderr)
+
+    if database_url and package.needs_core:
         result = run(
             python,
             ROOT / "scripts" / "check_package_golden.py",
@@ -219,19 +260,42 @@ def check_package(
     return results
 
 
-# Each breaks one rule of the import-linter contract, and whether it must fail.
+# Each breaks one rule of the import-linter contract: what to append to which
+# file, and what import-linter must then report.
 CONTRACT_BREAKS = (
-    ("core imports nutrient", "app/core/sql.py", "import app.nutrient.config"),
-    ("core imports service", "app/core/sql.py", "import app.config"),
-    ("nutrient imports GCN", "app/nutrient/config.py", "import app.gcn.config"),
-    ("GCN imports service", "app/gcn/config.py", "import app.config"),
+    (
+        "core imports nutrient",
+        "app/core/sql.py",
+        "import app.nutrient.config",
+        "app.core is not allowed to import app.nutrient",
+    ),
+    (
+        "core imports service",
+        "app/core/sql.py",
+        "import app.config",
+        "app.core is not allowed to import app.config",
+    ),
+    (
+        "nutrient imports GCN",
+        "app/nutrient/config.py",
+        "import app.gcn.config",
+        "app.nutrient is not allowed to import app.gcn",
+    ),
+    (
+        "GCN imports service",
+        "app/gcn/config.py",
+        "import app.config",
+        "app.gcn is not allowed to import app.config",
+    ),
     (
         "lazy import",
         "app/core/sql.py",
         "def _lazy():\n    from app.nutrient import config\n    return config",
+        "app.core is not allowed to import app.nutrient",
     ),
-    ("unlisted package", "app/unlisted/__init__.py", ""),
+    ("unlisted package", "app/unlisted/__init__.py", "", "unlisted"),
 )
+UNCHANGED = ("unchanged code", "app/core/sql.py", "")
 DYNAMIC_IMPORT = (
     "dynamic import",
     "app/core/sql.py",
@@ -239,8 +303,8 @@ DYNAMIC_IMPORT = (
 )
 
 
-def contract_result(work: Path, name: str, file: str, line: str) -> bool:
-    """Whether import-linter still passes after adding `line` to `file`."""
+def contract_result(work: Path, name: str, file: str, line: str) -> tuple[bool, str]:
+    """Whether import-linter passes after adding `line` to `file`, and its output."""
     copy = work / "contract" / name.replace(" ", "-")
     shutil.copytree(
         ROOT / "app", copy / "app", ignore=shutil.ignore_patterns("__pycache__")
@@ -255,7 +319,7 @@ def contract_result(work: Path, name: str, file: str, line: str) -> bool:
     output = result.stdout + result.stderr
     if "Contracts:" not in output:
         raise RuntimeError(output)
-    return result.returncode == 0
+    return result.returncode == 0, output
 
 
 def main() -> int:
@@ -288,18 +352,28 @@ def main() -> int:
                 PACKAGES,
             )
             breaks = pool.map(
-                lambda case: contract_result(work, *case),
-                (*CONTRACT_BREAKS, DYNAMIC_IMPORT),
+                lambda case: contract_result(work, *case[:3]),
+                (*CONTRACT_BREAKS, UNCHANGED, DYNAMIC_IMPORT),
             )
             report = {
                 package.name: results
                 for package, results in zip(PACKAGES, checks, strict=True)
             }
-            *caught, dynamic = breaks
+            *caught, (unchanged_kept, _), (dynamic, _) = breaks
         report["import-linter contract"] = [
-            (name, not kept, "caught" if not kept else "NOT caught")
-            for (name, _, _), kept in zip(CONTRACT_BREAKS, caught, strict=True)
+            (
+                "unchanged code",
+                unchanged_kept,
+                "kept" if unchanged_kept else "already broken",
+            )
         ]
+        for (name, _, _, expected), (kept, output) in zip(
+            CONTRACT_BREAKS, caught, strict=True
+        ):
+            ok = not kept and expected in output
+            report["import-linter contract"].append(
+                (name, ok, "caught" if ok else f"expected {expected!r}\n{output}")
+            )
 
     failed = False
     for name, results in report.items():

@@ -30,6 +30,9 @@ import pandas as pd
 GOLDEN_DIR = Path("tests/data/expected/golden")
 INPUTS_DIR = Path("tests/data/inputs")
 
+ABSOLUTE_TOLERANCE = 0.01
+RELATIVE_TOLERANCE = 0.001
+
 # Columns each frame is sorted by, so row order never affects the comparison.
 SORT_COLUMNS = {
     "impact_summary": ["rlb_id"],
@@ -89,6 +92,40 @@ def to_csv_text(frame: pd.DataFrame, sort_columns: list[str]) -> str:
 
 def read_csv_text(text: str) -> pd.DataFrame:
     return pd.read_csv(io.StringIO(text), keep_default_na=False, na_values=[""])
+
+
+def compare_with_golden(
+    outputs: dict[str, str], scenario: Scenario, golden_dir: Path = GOLDEN_DIR
+) -> int:
+    """Raise AssertionError unless outputs match the golden files.
+
+    `outputs` holds each frame as golden CSV text. Returns the number of
+    values compared.
+    """
+    golden_files = sorted(golden_dir.joinpath(scenario.name).glob("*.csv"))
+    names = [path.stem for path in golden_files]
+    if not names or sorted(outputs) != names:
+        message = f"{scenario.name}: expected frames {names}, got {sorted(outputs)}"
+        raise AssertionError(message)
+
+    values = 0
+    for path in golden_files:
+        actual = read_csv_text(outputs[path.stem])
+        expected = read_csv_text(path.read_text())
+        if list(actual.columns) != list(expected.columns):
+            message = f"{path.name}: unexpected columns {list(actual.columns)}"
+            raise AssertionError(message)
+        pd.testing.assert_frame_equal(
+            actual,
+            expected,
+            check_dtype=False,
+            check_exact=False,
+            atol=ABSOLUTE_TOLERANCE,
+            rtol=RELATIVE_TOLERANCE,
+            obj=f"{scenario.name}/{path.name}",
+        )
+        values += actual.size
+    return values
 
 
 def run_scenario(repository: Any, scenario: Scenario) -> dict[str, str]:
