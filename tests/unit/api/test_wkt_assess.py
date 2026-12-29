@@ -5,17 +5,9 @@ from unittest.mock import MagicMock, patch
 import geopandas as gpd
 import pandas as pd
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 from shapely.geometry import Polygon
 
-from app.test.router import router
-
-# Build a minimal app with just the test router so tests are isolated
-# from the testing_enabled flag in main.py.
-_app = FastAPI()
-_app.include_router(router, prefix="/test")
-client = TestClient(_app)
+from tests.unit.api.conftest import test_router_client as client
 
 # A simple square polygon in EPSG:27700 (British National Grid)
 _POLYGON_BNG = "POLYGON ((450000 100000, 450500 100000, 450500 100500, 450000 100500, 450000 100000))"

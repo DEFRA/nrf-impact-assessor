@@ -1,22 +1,13 @@
 """Unit tests for POST /test/enqueue (SQS enqueue endpoint)."""
 
 import json
+from datetime import datetime
 from unittest.mock import MagicMock, patch
 
 import pytest
-from fastapi import FastAPI
-from fastapi.testclient import TestClient
 
-from app.common.tracing import TraceIdMiddleware, ctx_trace_id
-from app.test.router import router
-
-_app = FastAPI()
-# Mount the same tracing middleware the production app uses, so the
-# `x-cdp-request-id` header drives ctx_trace_id during the request and the
-# /test/enqueue handler can inherit it.
-_app.add_middleware(TraceIdMiddleware)
-_app.include_router(router, prefix="/test")
-client = TestClient(_app)
+from app.common.tracing import ctx_trace_id
+from tests.unit.api.conftest import test_router_client as client
 
 _POLYGON_BNG = "POLYGON ((450000 100000, 450500 100000, 450500 100500, 450000 100500, 450000 100000))"
 
@@ -105,6 +96,8 @@ class TestWktEnqueueEndpoint:
         assert len(message["reference"]) == 10  # NRL-######
         assert message["developmentTypes"] == ["house"]
         assert message["housingUnits"] == 10
+        # The backend rejects a callback without it
+        assert datetime.fromisoformat(message["impactRequestedAt"]).tzinfo
 
     def test_job_id_matches_reference_in_message(self, mock_boto3):
         response = client.post("/test/enqueue", json=_VALID_BODY)

@@ -19,6 +19,7 @@ from app.calculators.levy import (
     calculate_levy,
     round_gbp,
 )
+from tests.conftest import EDP_NAME
 
 INDEX = {2026: "400", 2027: "412", 2028: "417", 2029: "422", 2030: "427"}
 
@@ -28,6 +29,7 @@ def _charge(
 ) -> SimpleNamespace:
     return SimpleNamespace(
         edp_id=1,
+        edp_name=EDP_NAME,
         edp_start_date=date(2026, 1, 1),
         base_price_per_unit=Decimal(price),
         base_price_effective_from=datetime(effective_year, 1, 1, tzinfo=UTC),

@@ -8,7 +8,6 @@ alwaysApply: true
 
 ## Code Style
 
-- Write concise, technically precise Python with accurate type hints on all function signatures.
 - Target Python 3.14 and use modern standard-library typing syntax.
 - Prefer functional, declarative patterns; avoid classes unless they provide clear value.
 - Favour modularisation and iteration over duplication.
@@ -73,47 +72,26 @@ The repository layer mixes the SQLAlchemy ORM/query builder with raw `text()` fo
 
 ## Performance
 
-- Never block the event loop from async request handlers.
 - This project currently uses sync SQLAlchemy/PostGIS and geospatial libraries; do not convert to async DB access unless the architecture and driver stack are changed intentionally.
 - Cache static or frequently read data (Redis or in-memory) where latency matters.
 - Use lazy loading for large datasets; avoid pulling unnecessary columns or rows.
 - Optimise serialisation — let Pydantic handle validation rather than manual dict manipulation.
 - Do not expand module-level mutable state for durable production workflows. In-memory state is only acceptable when bounded, tested, and safe across restarts/workers.
 
-## Dependencies
-
-- **FastAPI** — web framework
-- **Pydantic v2** — validation and serialisation
-- **Pydantic Settings** — environment-backed configuration
-- **SQLAlchemy 2.0** — sync ORM/database access in the current architecture
-- **psycopg2** — PostgreSQL driver
-- **GeoPandas / GeoAlchemy2** — geospatial processing and PostGIS integration
-- **uv** — dependency and task execution
-- **Ruff** — formatting and linting
-- **pytest** — test runner
-
 ## Pydantic v2
 
 - Use `model_config` for Pydantic model configuration.
 - Use `Field(...)` for aliases, validation constraints, examples, and descriptions.
-- Use `model_dump()` / `model_validate()` instead of Pydantic v1 APIs.
+- Request model fields are strict and bounded to what stores them (`Annotated[int, Field(strict=True, ge=0, le=2_147_483_647)]` for an `INTEGER` column), so a boolean, numeric string or oversized value fails as a 422 rather than being coerced or failing at the insert as a 500.
 - Preserve external camelCase aliases where backend/API contracts require them.
 
 ## Testing
 
 - Add or update focused pytest coverage for API behaviour, validation, error paths, and geospatial edge cases.
 - Prefer existing test fixtures and helper patterns under `tests/`.
-- Do not define a helper, fixture or constant that another test file already has (e.g. `_gdf`, a BNG `crs` dict, a WGS84 transformer, a test `box(...)`, LPA or EDP names). On the second copy, move it to the nearest `conftest.py` or a shared module such as `tests/unit/boundary_fixtures.py` and switch every copy in the same change. Grep `tests/` for each new helper name and literal before adding it.
-- A copy need not be identical. A fixture with the same role but other coordinates (a polygon with a hole, a geometry declaring an unsupported CRS), the same value written another way (a WKT string for a `box(...)`), or an insert helper that differs only in its table or a column value all count: share one, parametrised where needed.
+- Share a helper, fixture or constant on its second copy (nearest `conftest.py` or a shared module); a copy with the same role but other values counts.
 - When 3+ tests differ only in data, write one `@pytest.mark.parametrize` test. To cover a new table or case, add a parameter to the existing parametrised test rather than copying its body.
 - Run the smallest relevant test set first, then broader tests when shared behaviour changes.
 - A test that a database constraint rejects a row must match that constraint's name in the error (e.g. `pytest.raises(IntegrityError, match="ck_base_prices_base_price")`), not just the error type. A table with several constraints otherwise lets a different violation (a foreign key, a NOT NULL) pass the test.
 - Put exactly one call inside a `pytest.raises` block: the call under test. SonarQube flags a block that also builds the call's arguments inline (`calculate_levy(_charge("1"), 1, date(2028, 6, 24), [...])`), because a helper that raises the same error would pass the test. Build fixtures, dates and lists into local variables before the `with`, then pass the names in.
 - Keep assertions on the exception after the `with` block, using `as exc` (`assert exc.value.amount == ...`). An assertion inside the block after the raising call never runs.
-
-## Key Priorities
-
-1. Correctness first — edge cases and errors handled explicitly.
-2. Readability — code should be self-documenting through naming, not comments.
-3. Performance — keep async request paths responsive and offload blocking work deliberately.
-4. Maintainability — small, focused functions; clear dependency boundaries.

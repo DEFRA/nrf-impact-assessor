@@ -3,15 +3,12 @@ the base price in force when it is calculated, and a price staff add through
 /base-prices is the one /levy/recalculate uses from its effective_from."""
 
 from datetime import UTC, date, datetime, timedelta
-from decimal import Decimal
-from unittest.mock import MagicMock, patch
+from unittest.mock import patch
 
 import pytest
 from fastapi.testclient import TestClient
 
 from app.main import app
-from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
-from app.orchestrator import JobOrchestrator
 from app.repositories.repository import Repository
 from tests.integration.conftest import (
     insert_base_price,
@@ -21,7 +18,6 @@ from tests.integration.conftest import (
 pytestmark = pytest.mark.integration
 
 EDP_ID = 1
-EDP_LABEL = "Test EDP"
 UNITS = 4
 
 
@@ -35,19 +31,17 @@ def _flat_indices(repository: Repository, first: int, last: int) -> None:
         insert_inflation_index(repository, year)
 
 
-def _job() -> ImpactAssessmentJob:
-    return ImpactAssessmentJob(
-        reference="NRL-000001",
-        boundary_geojson=BoundaryGeojson(
-            boundary_geometry_original={"type": "Polygon", "coordinates": []},
-            intersecting_edps=[IntersectingEdp(label=EDP_LABEL, edp_id=EDP_ID)],
-        ),
-        housingUnits=UNITS,
-    )
+@pytest.fixture
+def client(repository: Repository):
+    with (
+        patch("app.base_prices.router._get_repository", return_value=repository),
+        patch("app.levy.router._get_repository", return_value=repository),
+    ):
+        yield TestClient(app)
 
 
 def test_a_new_quote_is_priced_at_the_base_price_in_force_now(
-    repository: Repository,
+    client: TestClient, repository: Repository
 ):
     now = datetime.now(UTC)
     edp_start = date(now.year, 1, 1)
@@ -61,22 +55,18 @@ def test_a_new_quote_is_priced_at_the_base_price_in_force_now(
     insert_base_price(repository, effective_from=now - timedelta(days=1), price="3000")
     insert_base_price(repository, effective_from=now + timedelta(days=30), price="3500")
 
-    priced = JobOrchestrator(MagicMock(), repository)._calculate_levy(_job())
+    response = client.post(
+        "/levy/recalculate",
+        json={"edpId": EDP_ID, "units": UNITS, "requestDate": _iso(now)},
+    )
 
-    assert priced.levy.original_base_price_per_unit == Decimal("2675")
-    assert priced.levy.original_base_amount == Decimal("10700.00")
-    assert priced.levy.base_price_per_unit == Decimal("3000")
-    assert priced.levy.provisional_amount == Decimal("12000.00")
-    assert priced.levy.inflation_adjusted_amount == Decimal("12000.00")
-
-
-@pytest.fixture
-def client(repository: Repository):
-    with (
-        patch("app.base_prices.router._get_repository", return_value=repository),
-        patch("app.levy.router._get_repository", return_value=repository),
-    ):
-        yield TestClient(app)
+    assert response.status_code == 200
+    levy = response.json()
+    assert levy["originalBaseChargePerUnit"] == 2675.0
+    assert levy["originalBaseAmount"] == 10700.0
+    assert levy["baseChargePerUnit"] == 3000.0
+    assert levy["provisionalAmount"] == 12000.0
+    assert levy["inflationAdjustedAmount"] == 12000.0
 
 
 def test_a_base_price_added_by_staff_is_priced_from_its_effective_from(

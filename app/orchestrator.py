@@ -2,8 +2,6 @@
 
 import logging
 import time
-from datetime import UTC, datetime
-from typing import NamedTuple
 
 import geopandas as gpd
 import shapely
@@ -12,16 +10,11 @@ from shapely.geometry import shape
 from app.assessments.adapters import nutrient_adapter
 from app.assessments.reference_data import assert_reference_data_present
 from app.boundary.catchments import find_intersecting_catchments
-from app.calculators.levy import (
-    LevyCalculation,
-    LevyChargeUnavailableError,
-)
 from app.clients.backend_client import BackendClient
 from app.clients.payload_mapper import build_quote_patch_payload
 from app.common.tracing import ctx_trace_id
 from app.config import AWSConfig
 from app.data_sync.service import resolve_active_provenance
-from app.levy.service import price_levy
 from app.models.enums import AssessmentType
 from app.models.job import ImpactAssessmentJob
 from app.repositories.audit import record_model_result
@@ -29,21 +22,6 @@ from app.repositories.repository import Repository
 from app.runner.runner import run_assessment
 
 logger = logging.getLogger(__name__)
-
-
-_NO_UNITS = "no housing units on job"
-_NO_EDP_MATCH = "boundary intersects no EDP"
-_MULTIPLE_EDPS = "boundary intersects multiple EDPs"
-_NO_CHARGE = "no base price in force for EDP"
-
-
-class PricedLevy(NamedTuple):
-    """A levy calculation and the moment it was calculated, both sent to
-    nrf-backend in the quote callback, which records them as the calculation
-    history."""
-
-    levy: LevyCalculation
-    calculated_at: datetime
 
 
 class JobProcessingError(RuntimeError):
@@ -80,10 +58,6 @@ class JobOrchestrator:
             Dictionary of assessment result DataFrames on success.
 
         Raises:
-            LevyChargeUnavailableError: The levy could not be calculated (no
-                housing units, zero or multiple intersecting EDPs, or no
-                charge for the EDP id on the date). Raised before anything else runs;
-                the caller leaves the message on the queue.
             JobProcessingError: The job could not be completed (missing geometry,
                 invalid geometry, the assessment produced no results, or the
                 results yield no NN catchment impact or EDP payload to send).
@@ -105,15 +79,6 @@ class JobOrchestrator:
 
         dataframes = None
         try:
-            # The levy is the first step of the job (NRF2-913 decision 9): a
-            # missing charge fails in milliseconds before the geometry check,
-            # the reference-data guard and the multi-second spatial run, and a
-            # redelivery does not repeat work it cannot finish. Raises
-            # LevyChargeUnavailableError, which the consumer treats as "not
-            # done": the message stays on the queue, no PATCH, so no quote
-            # email (scenario 5).
-            priced = self._calculate_levy(job)
-
             if not job.boundary_geojson:
                 msg = (
                     f"No geometry source for job {job_id}: boundaryGeojson is required"
@@ -132,7 +97,7 @@ class JobOrchestrator:
 
             # Callback to nrf-backend if quote reference and EDPs are present.
             # Raises if the PATCH fails, so an undelivered quote is retried.
-            self._send_results_callback(job, dataframes, priced)
+            self._send_results_callback(job, dataframes)
 
             processing_time = time.time() - start_time
             logger.info(
@@ -142,15 +107,6 @@ class JobOrchestrator:
 
             return dataframes
 
-        except LevyChargeUnavailableError as e:
-            # Named reason without a traceback, because the reason is the whole
-            # story. The consumer logs its own line with the traceback when it
-            # leaves the message on the queue, so this one stays terse.
-            logger.error(  # NOSONAR - intentional: no traceback, see above
-                f"Job {job_id} not started, levy unavailable: {e}"
-            )
-            self._record_model_result(job_id, assessment_type, dataframes, e)
-            raise
         except Exception as e:
             logger.exception(f"Job {job_id} failed with exception")
             self._record_model_result(job_id, assessment_type, dataframes, e)
@@ -299,83 +255,6 @@ class JobOrchestrator:
 
         return gdf
 
-    def _calculate_levy(self, job: ImpactAssessmentJob) -> PricedLevy | None:
-        """Resolve the charge for the job's single EDP, calculate the levy and
-        log it. Returns the levy with the moment it was calculated.
-
-        Returns None only when there is no boundary at all: the geometry check
-        that follows raises its own error for that case. A boundary that
-        intersects zero or several EDPs is a levy failure like a missing
-        charge, not a silent no-levy success (scenario 5): the calculation
-        date can't be resolved to a single charge, so it fails closed.
-
-        Raises:
-            LevyChargeUnavailableError: no housing units on the job, the
-                boundary intersects zero or multiple EDPs, no base price in
-                force today for the EDP id on the job, or (when the levy is not under
-                MIN_LEVY_AMOUNT) no RICS CIL index for a year from the base
-                price's effective year to today's.
-        """
-        job_id = job.reference or "unknown"
-        calculated_at = datetime.now(UTC)
-        calculation_date = calculated_at.date()
-
-        def unavailable(reason: str, where: str) -> LevyChargeUnavailableError:
-            msg = (
-                f"Levy unavailable for quote {job_id} ({where}, "
-                f"date={calculation_date}): {reason}"
-            )
-            return LevyChargeUnavailableError(msg)
-
-        if not job.boundary_geojson:
-            return None
-
-        edps = job.boundary_geojson.intersecting_edps
-        if len(edps) == 0:
-            raise unavailable(_NO_EDP_MATCH, "edps=[]")
-        if len(edps) > 1:
-            labels = ", ".join(e.label for e in edps)
-            raise unavailable(_MULTIPLE_EDPS, f"edps=[{labels}]")
-
-        label = edps[0].label
-        edp_id = edps[0].edp_id
-        units = job.residential_building_count
-        if not units or units <= 0:
-            raise unavailable(_NO_UNITS, f"edp={label!r}")
-
-        where = f"edp={label!r}, edp_id={edp_id}"
-        with self.repository.session() as session:
-            try:
-                levy = price_levy(session, edp_id, units, calculated_at)
-            except LevyChargeUnavailableError as e:
-                raise unavailable(str(e), where) from e
-            if levy is None:
-                raise unavailable(_NO_CHARGE, where)
-
-        # Logged so a quote can be traced without a database query. One line,
-        # key=value. No lines (under the minimum) logs the index fields as None.
-        lines = levy.yearly_lines
-        base, last = (lines[0], lines[-1]) if lines else (None, None)
-        logger.info(
-            "Levy calculated: "
-            f"quote={job_id} edp_id={levy.edp_id} "
-            f"edp_start_date={levy.edp_start_date} "
-            f"calculator_version={levy.calculator_version} "
-            f"base_price_per_unit={levy.base_price_per_unit} "
-            f"original_base_price_per_unit={levy.original_base_price_per_unit} "
-            f"units={levy.units} "
-            f"provisional_amount={levy.provisional_amount} "
-            f"original_base_amount={levy.original_base_amount} "
-            f"inflation_adjusted_amount={levy.inflation_adjusted_amount} "
-            f"base_price_effective_from={levy.base_price_effective_from:%Y-%m-%d} "
-            f"base_index_id={base and base.index_id} "
-            f"base_index_value={base and base.index_value} "
-            f"calculation_index_id={last and last.index_id} "
-            f"calculation_index_value={last and last.index_value} "
-            f"lines={len(lines)}"
-        )
-        return PricedLevy(levy=levy, calculated_at=calculated_at)
-
     def _boundary_catchments(self, job: ImpactAssessmentJob) -> list[dict]:
         """The NN catchments the job's boundary falls in.
 
@@ -401,14 +280,12 @@ class JobOrchestrator:
         self,
         job: ImpactAssessmentJob,
         dataframes: dict,
-        priced: PricedLevy | None,
     ) -> None:
         """Send assessment results to nrf-backend via PATCH /quotes/{reference}.
 
         Only fires when all conditions are met:
         - backend_client is configured
         - job has a quote reference
-        - a levy was calculated for a single EDP
 
         A failure building or sending the PATCH raises, so process_job fails
         and the message is redelivered / DLQ'd rather than deleted with the
@@ -421,12 +298,6 @@ class JobOrchestrator:
             return
         if not job.reference:
             logger.error("Job has no reference, skipping results callback")
-            return
-        if priced is None:
-            logger.error(
-                f"No levy calculated for quote {job.reference}, "
-                "skipping results callback"
-            )
             return
 
         with self.repository.session() as session:
@@ -461,8 +332,7 @@ class JobOrchestrator:
             results=results,
             intersecting_edps=intersecting_edps,
             catchments=catchments,
-            levy=priced.levy,
-            calculated_at=priced.calculated_at,
+            impact_requested_at=job.impact_requested_at,
         )
         if payload is None:
             msg = (

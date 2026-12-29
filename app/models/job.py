@@ -1,6 +1,8 @@
 """Job message schema for SQS-based worker coordination."""
 
-from pydantic import BaseModel, Field
+from typing import Self
+
+from pydantic import AwareDatetime, BaseModel, Field, model_validator
 
 
 class IntersectingEdp(BaseModel):
@@ -51,6 +53,19 @@ class ImpactAssessmentJob(BaseModel):
         default=None, alias="wasteWaterTreatmentWorksId"
     )
     trace_id: str | None = Field(default=None, alias="traceId")
+    # When nrf-backend requested this assessment. Echoed in the callback so the
+    # backend can ignore one that a later request has overtaken, and required
+    # with a reference, since the backend rejects a callback without it.
+    impact_requested_at: AwareDatetime | None = Field(
+        default=None, alias="impactRequestedAt"
+    )
+
+    @model_validator(mode="after")
+    def _require_request_time_with_reference(self) -> Self:
+        if self.reference is not None and self.impact_requested_at is None:
+            msg = "impactRequestedAt is required when the job has a reference"
+            raise ValueError(msg)
+        return self
 
     model_config = {
         "populate_by_name": True,
@@ -79,6 +94,7 @@ class ImpactAssessmentJob(BaseModel):
                 },
                 "developmentTypes": ["housing"],
                 "housingUnits": 25,
+                "impactRequestedAt": "2026-12-18T11:55:00.123Z",
             }
         },
     }
