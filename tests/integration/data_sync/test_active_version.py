@@ -11,14 +11,6 @@ from app.data_sync.active_version import (
 pytestmark = pytest.mark.integration
 
 
-@pytest.fixture(autouse=True)
-def _clean(test_engine):
-    yield
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
-
 def _insert_nn_version(session: Session, version: int) -> None:
     session.execute(
         text(

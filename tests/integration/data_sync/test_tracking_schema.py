@@ -55,6 +55,3 @@ def test_only_one_running_run_allowed(test_engine):
             ),
             {"id": str(uuid4())},
         )
-    # cleanup so other tests start clean
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_sync_run"))
