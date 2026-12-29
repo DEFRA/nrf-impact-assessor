@@ -49,16 +49,9 @@ _LEGACY_PSQL_CMD = ["psql", "-v", "ON_ERROR_STOP=1", "--single-transaction", "--
 
 
 @pytest.fixture(autouse=True)
-def _env(monkeypatch, test_engine):
+def _env(monkeypatch):
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-    yield
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        for table in _TABLES:
-            conn.execute(text(f"TRUNCATE public.{table}"))
 
 
 def _psql(cmd=None):

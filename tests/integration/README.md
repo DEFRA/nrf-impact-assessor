@@ -19,7 +19,7 @@ tests/integration/
 ├── conftest.py    # Test fixtures (database, sample data)
 ├── assess/        # Assessment tests
 ├── data_sync/     # Data sync tests
-│   └── conftest.py  # Dummy AWS credentials for LocalStack
+│   └── conftest.py  # Dummy AWS credentials and sync state cleanup
 ├── repositories/  # Repository query tests
 └── test_*.py      # API, migration and spatial query tests
 ```

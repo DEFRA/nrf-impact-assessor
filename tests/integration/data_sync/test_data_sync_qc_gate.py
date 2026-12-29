@@ -15,25 +15,12 @@ from app.data_sync.manifest import Manifest
 from app.data_sync.qc_rules import load_qc_rules
 from app.data_sync.service import run_data_sync
 from tests.conftest import EDP_NAME
+from tests.integration.conftest import SYNC_TABLES
 from tests.integration.data_sync.dumps import PG_DUMP_PREAMBLE
 
 pytestmark = pytest.mark.integration
 
 BUCKET = "nrf-ref-data-qc-test"
-
-_ALL_TABLES = [
-    "coefficient_layer",
-    "edp_boundary_layer",
-    "edp_edges",
-    "edp_excluded_areas",
-    "gcn_ponds",
-    "gcn_risk_zones",
-    "lookup_table",
-    "lpa_boundaries",
-    "nn_catchments",
-    "subcatchments",
-    "wwtw_catchments",
-]
 
 # The same 10m x 10m square in EPSG:27700, as EWKB hex, in each shape the QC
 # rules can declare. Keyed by the names used in GeometryRule.expected_types.
@@ -151,22 +138,6 @@ def _good_dumps() -> dict[str, bytes]:
     return dumps
 
 
-def _reset_sync_state(engine) -> None:
-    """Return the sync bookkeeping tables to their empty, pre-run state.
-
-    A run that reaches promotion also writes data_active_version, which other
-    data_sync tests insert into assuming it is empty — so a successful run has
-    more to undo than a rolled-back one.
-    """
-    with engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_rollback_event"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        for table in _ALL_TABLES:
-            conn.execute(text(f"TRUNCATE public.{table} CASCADE"))
-
-
 def _publish(s3_client, dumps: dict[str, bytes], version: str) -> Manifest:
     """Upload every dump under `version` and return the manifest pointing at them."""
     tables_map = {}
@@ -202,16 +173,8 @@ def _table_counts(conn) -> dict[str, int]:
         table: conn.execute(
             text(f"SELECT count(*) FROM public.{table}")  # noqa: S608
         ).scalar()
-        for table in _ALL_TABLES
+        for table in SYNC_TABLES
     }
-
-
-@pytest.fixture(autouse=True)
-def clean_sync_state(test_engine):
-    """Reset the sync state around each test, even when an assertion fails."""
-    _reset_sync_state(test_engine)
-    yield
-    _reset_sync_state(test_engine)
 
 
 @pytest.fixture
@@ -280,7 +243,7 @@ def test_bad_manifest_rolls_back_every_table_and_records_per_table_detail(
     assert all(count == 0 for count in counts.values())  # nothing promoted
 
     history_by_table = {row.table_name: row for row in history}
-    assert set(history_by_table) == set(_ALL_TABLES)
+    assert set(history_by_table) == set(SYNC_TABLES)
     assert history_by_table["nn_catchments"].status == "failed"
     assert "key_not_null" in history_by_table["nn_catchments"].status_detail
     assert history_by_table["coefficient_layer"].status == "failed"
@@ -320,8 +283,8 @@ def test_good_manifest_passes_qc_and_promotes_every_table(
     assert run_row.error is None
     # Every table promoted its row(s); lookup_table carries two.
     assert counts["lookup_table"] == 2
-    assert all(counts[t] == 1 for t in _ALL_TABLES if t != "lookup_table"), counts
-    assert {row.table_name for row in history} == set(_ALL_TABLES)
+    assert all(counts[t] == 1 for t in SYNC_TABLES if t != "lookup_table"), counts
+    assert {row.table_name for row in history} == set(SYNC_TABLES)
     assert all(row.status == "success" for row in history)
 
 
