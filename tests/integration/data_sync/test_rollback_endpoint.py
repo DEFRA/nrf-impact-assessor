@@ -30,20 +30,13 @@ def reset_engine_singleton():
 
 
 @pytest.fixture(autouse=True)
-def _env(monkeypatch, test_engine):
+def _env(monkeypatch):
     monkeypatch.setenv("DATA_SYNC_AUTH_TOKEN", "test-token")
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
     # router.py's engine is created lazily and cached at module level; point
     # it at the test database for this process by reusing test_engine's DSN
     # via the same env vars DatabaseSettings reads.
-    yield
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_rollback_event"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
 
 
 def _seed_two_versions(test_engine, run_id):

@@ -38,15 +38,6 @@ def _active(conn, table, version):
     )
 
 
-@pytest.fixture(autouse=True)
-def _clean(test_engine):
-    yield
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-
-
 def test_reports_each_table_at_its_active_version(test_engine):
     run_a, run_b = uuid4(), uuid4()
     with test_engine.begin() as conn:
@@ -98,12 +89,6 @@ def test_rollback_accurate_reflects_active_pointer_not_latest_load(test_engine):
 
 
 def test_empty_map_when_nothing_loaded(test_engine):
-    with test_engine.begin() as conn:
-        for table in ("nn_catchments", "lpa_boundaries"):
-            conn.execute(text(f"TRUNCATE public.{table} CASCADE"))
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-
     with Session(bind=test_engine) as session:
         prov = resolve_active_provenance(session)
 

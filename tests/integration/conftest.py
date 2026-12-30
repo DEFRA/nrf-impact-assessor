@@ -63,21 +63,26 @@ def insert_spatial_row(
     return str(row_id)
 
 
+# Every table a data sync can load.
+SYNC_TABLES = (
+    "coefficient_layer",
+    "edp_boundary_layer",
+    "edp_edges",
+    "edp_excluded_areas",
+    "gcn_ponds",
+    "gcn_risk_zones",
+    "lookup_table",
+    "lpa_boundaries",
+    "nn_catchments",
+    "subcatchments",
+    "wwtw_catchments",
+)
+
 # Every reference table an integration test may leave committed rows in.
 # Truncated before each test that declares `clean_reference_tables`.
 REFERENCE_TABLES = (
-    "coefficient_layer",
-    "nn_catchments",
-    "wwtw_catchments",
-    "lpa_boundaries",
-    "subcatchments",
-    "gcn_risk_zones",
-    "gcn_ponds",
-    "edp_edges",
-    "edp_boundary_layer",
-    "edp_excluded_areas",
+    *SYNC_TABLES,
     "data_active_version",
-    "lookup_table",
     "base_prices",
     "edps",
     "levy_inflation_index",

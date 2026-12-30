@@ -15,25 +15,12 @@ from app.data_sync.manifest import Manifest
 from app.data_sync.qc_rules import load_qc_rules
 from app.data_sync.service import run_data_sync
 from tests.conftest import EDP_NAME
+from tests.integration.conftest import SYNC_TABLES
 from tests.integration.data_sync.dumps import PG_DUMP_PREAMBLE
 
 pytestmark = pytest.mark.integration
 
 BUCKET = "nrf-ref-data-qc-test"
-
-_ALL_TABLES = [
-    "coefficient_layer",
-    "edp_boundary_layer",
-    "edp_edges",
-    "edp_excluded_areas",
-    "gcn_ponds",
-    "gcn_risk_zones",
-    "lookup_table",
-    "lpa_boundaries",
-    "nn_catchments",
-    "subcatchments",
-    "wwtw_catchments",
-]
 
 # The same 10m x 10m square in EPSG:27700, as EWKB hex, in each shape the QC
 # rules can declare. Keyed by the names used in GeometryRule.expected_types.
@@ -151,22 +138,6 @@ def _good_dumps() -> dict[str, bytes]:
     return dumps
 
 
-def _reset_sync_state(engine) -> None:
-    """Return the sync bookkeeping tables to their empty, pre-run state.
-
-    A run that reaches promotion also writes data_active_version, which other
-    data_sync tests insert into assuming it is empty — so a successful run has
-    more to undo than a rolled-back one.
-    """
-    with engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_rollback_event"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        for table in _ALL_TABLES:
-            conn.execute(text(f"TRUNCATE public.{table} CASCADE"))
-
-
 def _publish(s3_client, dumps: dict[str, bytes], version: str) -> Manifest:
     """Upload every dump under `version` and return the manifest pointing at them."""
     tables_map = {}
@@ -202,7 +173,7 @@ def _table_counts(conn) -> dict[str, int]:
         table: conn.execute(
             text(f"SELECT count(*) FROM public.{table}")  # noqa: S608
         ).scalar()
-        for table in _ALL_TABLES
+        for table in SYNC_TABLES
     }
 
 
@@ -251,7 +222,6 @@ def test_bad_manifest_rolls_back_every_table_and_records_per_table_detail(
 
     manifest = _publish(s3_localstack, dumps, "20260701_120000")
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=False)
@@ -273,7 +243,7 @@ def test_bad_manifest_rolls_back_every_table_and_records_per_table_detail(
     assert all(count == 0 for count in counts.values())  # nothing promoted
 
     history_by_table = {row.table_name: row for row in history}
-    assert set(history_by_table) == set(_ALL_TABLES)
+    assert set(history_by_table) == set(SYNC_TABLES)
     assert history_by_table["nn_catchments"].status == "failed"
     assert "key_not_null" in history_by_table["nn_catchments"].status_detail
     assert history_by_table["coefficient_layer"].status == "failed"
@@ -281,8 +251,6 @@ def test_bad_manifest_rolls_back_every_table_and_records_per_table_detail(
     # A clean table caught in the same rolled-back batch gets the generic detail.
     assert history_by_table["wwtw_catchments"].status == "failed"
     assert "blocked by QC failure" in history_by_table["wwtw_catchments"].status_detail
-
-    _reset_sync_state(test_engine)
 
 
 def test_good_manifest_passes_qc_and_promotes_every_table(
@@ -296,7 +264,6 @@ def test_good_manifest_passes_qc_and_promotes_every_table(
     """
     manifest = _publish(s3_localstack, _good_dumps(), "20260701_130000")
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=True)
@@ -316,11 +283,9 @@ def test_good_manifest_passes_qc_and_promotes_every_table(
     assert run_row.error is None
     # Every table promoted its row(s); lookup_table carries two.
     assert counts["lookup_table"] == 2
-    assert all(counts[t] == 1 for t in _ALL_TABLES if t != "lookup_table"), counts
-    assert {row.table_name for row in history} == set(_ALL_TABLES)
+    assert all(counts[t] == 1 for t in SYNC_TABLES if t != "lookup_table"), counts
+    assert {row.table_name for row in history} == set(SYNC_TABLES)
     assert all(row.status == "success" for row in history)
-
-    _reset_sync_state(test_engine)
 
 
 def _insert_row(conn, table: str, columns: str, values: str) -> None:
@@ -342,7 +307,6 @@ def test_subset_qc_referential_uses_active_version_not_retained_inactive(
     version 2, carrying "NEW"). A subset sync of lookup_table whose wwtw_lookup
     references subcatchment "OLD" must fail QC.
     """
-    _reset_sync_state(test_engine)
     geom = _good_geom("subcatchments")
     with test_engine.begin() as conn:
         # wwtw_catchments / nn_catchments: one active row each carrying the
@@ -422,8 +386,6 @@ def test_subset_qc_referential_uses_active_version_not_retained_inactive(
     assert "referential_rates_lookup_nn_catchment" not in (run_row.error or "")
     assert lookup_count == 0
 
-    _reset_sync_state(test_engine)
-
 
 def test_row_count_floor_uses_active_version_not_rolled_back_max(
     test_engine, s3_localstack, data_sync_env, monkeypatch
@@ -443,7 +405,6 @@ def test_row_count_floor_uses_active_version_not_rolled_back_max(
     """
     monkeypatch.setenv("DATA_SYNC_TABLES", '["gcn_ponds"]')
 
-    _reset_sync_state(test_engine)
     geom = _good_geom("gcn_ponds")
     with test_engine.begin() as conn:
         for i in range(10):  # version 1: the good, active load
@@ -502,8 +463,6 @@ def test_row_count_floor_uses_active_version_not_rolled_back_max(
     assert "of previous 10" in (run_row.error or "")
     assert active == 1  # nothing promoted
 
-    _reset_sync_state(test_engine)
-
 
 @pytest.mark.parametrize(
     ("table", "case", "version", "name", "attributes", "expected_rule"),
@@ -561,7 +520,6 @@ def test_unusable_name_fails_qc(
 
     manifest = _publish(s3_localstack, dumps, version)
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=True)
@@ -585,8 +543,6 @@ def test_unusable_name_fails_qc(
     assert expected_rule in detail.status_detail
     assert count == 0, "a QC failure must leave the table empty"
 
-    _reset_sync_state(test_engine)
-
 
 def test_edp_boundary_without_edp_id_fails_qc(
     test_engine, s3_localstack, data_sync_env
@@ -599,7 +555,6 @@ def test_edp_boundary_without_edp_id_fails_qc(
 
     manifest = _publish(s3_localstack, dumps, "20260701_170000")
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=True)
@@ -618,8 +573,6 @@ def test_edp_boundary_without_edp_id_fails_qc(
     assert detail.status == "failed"
     assert "attributes.EDP_Id" in detail.status_detail
 
-    _reset_sync_state(test_engine)
-
 
 @pytest.mark.parametrize("edp_id", [1.0, 0, "", "abc", True])
 def test_edp_boundary_with_an_invalid_edp_id_fails_qc(
@@ -636,7 +589,6 @@ def test_edp_boundary_with_an_invalid_edp_id_fails_qc(
 
     manifest = _publish(s3_localstack, dumps, "20260701_180000")
 
-    _reset_sync_state(test_engine)
     run_id = _start_run(test_engine)
 
     run_data_sync(run_id, manifest, force=True)
@@ -653,6 +605,4 @@ def test_edp_boundary_with_an_invalid_edp_id_fails_qc(
 
     assert run_row.status == "failed"
     assert detail.status == "failed"
-    assert "rule=positive_integer" in detail.status_detail
-
-    _reset_sync_state(test_engine)
+    assert "positive_integer:" in detail.status_detail
