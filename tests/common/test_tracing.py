@@ -112,6 +112,14 @@ def test_the_access_line_carries_the_status_and_response_time(
     }
 
 
+def test_an_unhandled_exception_is_re_raised_not_swallowed():
+    """Swallowing it would lose the traceback from the logs."""
+    client = TestClient(_app_responding_with(200, None))
+
+    with pytest.raises(RuntimeError, match="unhandled"):
+        client.get("/crash")
+
+
 @pytest.fixture
 def key_enforced():
     real_app.dependency_overrides.pop(require_api_key, None)
