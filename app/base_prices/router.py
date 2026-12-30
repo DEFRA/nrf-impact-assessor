@@ -24,6 +24,7 @@ from app.common.api_fields import (
     StaffId,
     UpdateModel,
 )
+from app.edps.errors import edp_not_found
 from app.repositories import base_prices as store
 from app.repositories.engine import get_shared_repository
 from app.repositories.repository import Repository
@@ -173,7 +174,7 @@ def add_base_price(body: BasePriceCreate) -> BasePriceResponse:
                 now=datetime.now(UTC),
             )
         except store.EdpNotFoundError:
-            _raise_not_found(f"No EDP with id {body.edp_id}")
+            raise edp_not_found(body.edp_id) from None
         except store.EffectiveFromInPastError:
             _raise_effective_from_in_past()
         except store.FutureBasePriceExistsError:

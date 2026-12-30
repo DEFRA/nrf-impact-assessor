@@ -15,7 +15,6 @@ from pydantic import (
     field_validator,
 )
 from pydantic.alias_generators import to_camel
-from sqlalchemy.orm import Session
 
 from app.calculators.levy import (
     MAX_LEVY_AMOUNT,
@@ -25,6 +24,7 @@ from app.calculators.levy import (
     LevyChargeUnavailableError,
     LevyUnitsTooLargeError,
 )
+from app.edps.errors import edp_not_found
 from app.levy.service import price_levy
 from app.levy.wire import LevyRecalculationResponse
 from app.repositories.edps import get_edp
@@ -132,16 +132,6 @@ def _get_repository() -> Repository:
     return get_shared_repository()
 
 
-def _unpriced_reason(session: Session, body: LevyRecalculationRequest) -> str:
-    """Why the EDP has no price: it does not exist, or has no base price yet."""
-    if get_edp(session, body.edp_id) is None:
-        return f"No EDP with id {body.edp_id}"
-    return (
-        f"No base price in force for EDP {body.edp_id} at "
-        f"{body.request_date.isoformat()}"
-    )
-
-
 def _recalculate(body: LevyRecalculationRequest) -> LevyCalculation:
     """Price the levy for the requested EDP, units and moment.
 
@@ -150,12 +140,17 @@ def _recalculate(body: LevyRecalculationRequest) -> LevyCalculation:
     """
     with _get_repository().session() as session:
         levy = price_levy(session, body.edp_id, body.units, body.request_date)
-        if levy is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND,
-                detail=_unpriced_reason(session, body),
-            )
-        return levy
+        if levy is not None:
+            return levy
+        if get_edp(session, body.edp_id) is None:
+            raise edp_not_found(body.edp_id)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"No base price in force for EDP {body.edp_id} at "
+                f"{body.request_date.isoformat()}"
+            ),
+        )
 
 
 @router.post(

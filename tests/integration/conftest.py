@@ -22,6 +22,7 @@ CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"
 TEST_EDP_CAPACITY = 15780
 TEST_EDP_NAME = "Test EDP"
+TEST_EDP_START_DATE = date(2026, 1, 1)
 
 # The 1 km square the spatial-intersection tests check against, in EPSG:27700.
 TEST_BOUNDARY_BOX = box(600000, 300000, 601000, 301000)
@@ -513,8 +514,8 @@ def insert_edp_boundary(
 
 def insert_edp(
     repository: Repository,
-    edp_id: int = 1,
-    start_date: date = date(2026, 1, 1),
+    edp_id: int = EDP_ID,
+    start_date: date = TEST_EDP_START_DATE,
 ) -> None:
     """Insert a committed edps row when missing."""
     with repository.session() as session:
@@ -536,10 +537,10 @@ def insert_edp(
 
 def insert_base_price(
     repository: Repository,
-    edp_id: int = 1,
+    edp_id: int = EDP_ID,
     effective_from: datetime = datetime(2026, 1, 1, tzinfo=UTC),
     price: str = "2675",
-    edp_start_date: date = date(2026, 1, 1),
+    edp_start_date: date = TEST_EDP_START_DATE,
     requestor: str | None = "Test Requestor",
     jira_ticket: str | None = "NRF2-1000",
 ) -> int:

@@ -9,6 +9,7 @@ from fastapi.testclient import TestClient
 from app.main import app
 from app.repositories.repository import Repository
 from app.test.edp_capacity import router as edp_capacity_router
+from tests.conftest import UNKNOWN_EDP_DETAIL, UNKNOWN_EDP_ID
 from tests.integration.conftest import insert_base_price
 
 pytestmark = pytest.mark.integration
@@ -44,7 +45,9 @@ def test_sets_the_capacity_and_the_edp_reports_it_after(client, repository: Repo
 def test_returns_404_for_an_unknown_edp(client):
     _, test_api = client
 
-    response = test_api.put("/test/edps/99/capacity", json={"capacity": NEW_CAPACITY})
+    response = test_api.put(
+        f"/test/edps/{UNKNOWN_EDP_ID}/capacity", json={"capacity": NEW_CAPACITY}
+    )
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "No EDP with id 99"}
+    assert response.json() == {"detail": UNKNOWN_EDP_DETAIL}
