@@ -117,12 +117,6 @@ def test_reload_loads_rows_and_records_run(
     assert run_status == "success"
     assert hist == 1
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def _seed_atomic_failure(client, version: str) -> Manifest:
     """A valid nn_catchments dump followed by a dump that always fails.
@@ -160,7 +154,6 @@ def test_reload_is_atomic_across_tables(
 
     run_id = uuid4()
     with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
         conn.execute(
             text(
                 "INSERT INTO public.data_sync_run (id, status) VALUES (:id, 'running')"
@@ -202,12 +195,6 @@ def test_reload_is_atomic_across_tables(
         for row in hist_by_table.values()
     )
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def test_reload_rejects_non_gzip_dump(
     test_engine, s3_localstack, monkeypatch, single_table_allow_list
@@ -223,7 +210,6 @@ def test_reload_rejects_non_gzip_dump(
 
     run_id = uuid4()
     with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
         conn.execute(
             text(
                 "INSERT INTO public.data_sync_run (id, status) VALUES (:id, 'running')"
@@ -246,12 +232,6 @@ def test_reload_rejects_non_gzip_dump(
     assert row.status == "failed"
     assert "gzip" in (row.error or "")
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def test_reload_bumps_version_and_removes_old(
     test_engine, s3_localstack, monkeypatch, single_table_allow_list
@@ -259,10 +239,6 @@ def test_reload_bumps_version_and_removes_old(
     """Reloads bump the version and cleanup keeps only the latest two (DM-4)."""
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-
-    # Start from an empty table so the first load is version 1.
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
 
     def _run(version: str) -> None:
         manifest = _seed(s3_localstack, version)
@@ -318,13 +294,6 @@ def test_reload_bumps_version_and_removes_old(
     assert third[1] == 4  # only versions 2 and 3 remain
     assert old_rows == 0  # version-1 rows now removed once version 3 lands
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def test_two_reloads_retain_previous_version_rows(
     test_engine, s3_localstack, monkeypatch, single_table_allow_list
@@ -332,9 +301,6 @@ def test_two_reloads_retain_previous_version_rows(
     """Retention keeps MAX(version) and MAX(version)-1 (DM-4), not latest-only."""
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
 
     for version in ("20260701_120000", "20260701_130000"):
         manifest = _seed(s3_localstack, version)
@@ -361,23 +327,12 @@ def test_two_reloads_retain_previous_version_rows(
 
     assert versions == [1, 2]  # both retained, not just the latest
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def test_reload_promotes_active_version(
     test_engine, s3_localstack, monkeypatch, single_table_allow_list
 ):
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
 
     manifest = _seed(s3_localstack, "20260701_140000")
     run_id = uuid4()
@@ -399,13 +354,6 @@ def test_reload_promotes_active_version(
         ).scalar()
 
     assert active == 1
-
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
 
 
 def _run_manifest(test_engine, manifest, *, force: bool = False):
@@ -430,9 +378,7 @@ def test_subset_sync_leaves_other_tables_untouched(
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
 
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
+    with test_engine.connect() as conn:
         lpa_before = conn.execute(
             text("SELECT COALESCE(MAX(version), 0) FROM public.lpa_boundaries")
         ).scalar()
@@ -477,13 +423,6 @@ def test_subset_sync_leaves_other_tables_untouched(
     assert lpa_after == lpa_before
     assert lpa_active is None
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def test_resync_same_version_is_noop(
     test_engine, s3_localstack, monkeypatch, single_table_allow_list
@@ -492,10 +431,6 @@ def test_resync_same_version_is_noop(
     nothing (no new integer version, no new history row) and still succeeds."""
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
 
     manifest = _seed(s3_localstack, "20260711_120000")
     _run_manifest(test_engine, manifest)
@@ -517,13 +452,6 @@ def test_resync_same_version_is_noop(
     assert max_version == 1  # no second load, version not bumped
     assert second_hist == 0  # no-op wrote no history row
     assert second_status == "success"
-
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
 
 
 def _put_split_dump(client, base_key: str, sql: str, parts: int) -> list[str]:
@@ -550,9 +478,6 @@ def test_split_dump_loads_identically_to_single_object(
     """
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
 
     keys = _put_split_dump(s3_localstack, "split/nn.sql.gz", DUMP_SQL, parts=3)
     assert len(keys) == 3
@@ -593,13 +518,6 @@ def test_split_dump_loads_identically_to_single_object(
     assert hist.s3_key == "split/nn.sql.gz [3 parts]"
     assert len(hist.etag) == 32
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def test_missing_middle_part_fails_the_run_and_promotes_nothing(
     test_engine, s3_localstack, monkeypatch, single_table_allow_list
@@ -609,9 +527,6 @@ def test_missing_middle_part_fails_the_run_and_promotes_nothing(
     """
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
 
     # Seed a good single-object load first, so there is state to preserve.
     _run_manifest(test_engine, _seed(s3_localstack, "20260727_good"))
@@ -656,13 +571,6 @@ def test_missing_middle_part_fails_the_run_and_promotes_nothing(
     assert after == before
     assert rows_after == rows_before
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def test_custom_part_keys_sharing_a_basename_do_not_collide(
     test_engine, s3_localstack, monkeypatch, single_table_allow_list
@@ -674,9 +582,6 @@ def test_custom_part_keys_sharing_a_basename_do_not_collide(
     """
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
 
     blob = gzip.compress(DUMP_SQL.encode())
     size = len(blob) // 3 + 1
@@ -703,13 +608,6 @@ def test_custom_part_keys_sharing_a_basename_do_not_collide(
 
     assert names == ["Alpha", "Beta"]
 
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-
 
 def test_two_tables_sharing_a_dump_basename_do_not_collide(
     test_engine, s3_localstack, monkeypatch, two_table_allow_list
@@ -720,10 +618,6 @@ def test_two_tables_sharing_a_dump_basename_do_not_collide(
     """
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-    with test_engine.begin() as conn:
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-        conn.execute(text("TRUNCATE public.lpa_boundaries"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
 
     lpa_sql = (
         "COPY public.lpa_boundaries "
@@ -758,11 +652,3 @@ def test_two_tables_sharing_a_dump_basename_do_not_collide(
 
     assert nn == 2  # not lpa's single row, and not zero
     assert lpa == 1
-
-    # cleanup
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_load_history"))
-        conn.execute(text("DELETE FROM public.data_sync_run"))
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
-        conn.execute(text("TRUNCATE public.lpa_boundaries"))

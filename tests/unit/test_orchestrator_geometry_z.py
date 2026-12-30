@@ -11,6 +11,7 @@ from unittest.mock import MagicMock, patch
 from app.models.enums import AssessmentType
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob
 from app.orchestrator import JobOrchestrator
+from tests.conftest import IMPACT_REQUESTED_AT
 
 _RING_3D = [
     [582793.260942, 328151.166652, 0],
@@ -24,6 +25,7 @@ _RING_3D = [
 def _job() -> ImpactAssessmentJob:
     return ImpactAssessmentJob(
         reference="NRL-000001",
+        impact_requested_at=IMPACT_REQUESTED_AT,
         boundary_geojson=BoundaryGeojson(
             boundary_geometry_original={
                 "type": "Polygon",

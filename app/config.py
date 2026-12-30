@@ -49,12 +49,21 @@ config = AppConfig()
 
 @dataclass(frozen=True)
 class PhysicalConstants:
-    """Physical and mathematical constants used in impact calculations."""
+    """Constants shared across the app: physical, mathematical and geometric."""
 
     CRS_BRITISH_NATIONAL_GRID: str = "EPSG:27700"
     DAYS_PER_YEAR: float = 365.25
     SQUARE_METRES_PER_HECTARE: float = 10_000.0
     MILLIGRAMS_PER_KILOGRAM: float = 1_000_000.0
+    # Smallest area a boundary must share with an exclusion zone or an LPA to
+    # count as overlapping it. It only absorbs arithmetic noise: a shared edge can
+    # come back from an intersection or a reprojection as a sliver measured in
+    # square millimetres.
+    # At 0.001 m² (10 cm², a 1 mm depth across 1 m of edge) any real contact
+    # clears it, including hand-drawn slips into an exclusion zone, which run
+    # 0.005-0.008 m². Raising it would forgive those: a policy decision, not a
+    # numerical one.
+    MIN_OVERLAP_SQM: float = 0.001
 
 
 CONSTANTS = PhysicalConstants()

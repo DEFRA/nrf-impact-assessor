@@ -1,5 +1,4 @@
-"""The levy lookups against PostGIS: id resolution reads the
-active edp_boundary_layer version, the price lookup returns the base price in
+"""The levy lookups against PostGIS: the price lookup returns the base price in
 force at a moment. A base price that is not positive pounds and pence is
 rejected by the table."""
 
@@ -10,57 +9,15 @@ import pytest
 from sqlalchemy import event, text
 from sqlalchemy.exc import DataError, IntegrityError
 
-from app.repositories.levy import (
-    get_levy_pricing_rows,
-    resolve_edp_id,
-)
+from app.repositories.levy import get_levy_pricing_rows
 from app.repositories.repository import Repository
 from tests.integration.conftest import (
+    TEST_EDP_CAPACITY,
     insert_base_price,
-    insert_edp_boundary,
     insert_inflation_index,
-    set_active_version,
 )
 
 pytestmark = pytest.mark.integration
-
-LABEL = "Test EDP"
-WKT = (
-    "MULTIPOLYGON(((600000 300000, 601000 300000, 601000 301000, "
-    "600000 301000, 600000 300000)))"
-)
-
-
-def test_resolves_id_from_active_version_only(repository: Repository):
-    insert_edp_boundary(repository, LABEL, WKT, edp_id=7, version=1)
-    insert_edp_boundary(repository, LABEL, WKT, edp_id=8, version=2)
-    set_active_version(repository, "edp_boundary_layer", 2)
-
-    with repository.session() as session:
-        assert resolve_edp_id(session, LABEL) == 8
-
-
-def test_no_edp_id_attribute_means_none(repository: Repository):
-    insert_edp_boundary(repository, LABEL, WKT, edp_id=None)
-
-    with repository.session() as session:
-        assert resolve_edp_id(session, LABEL) is None
-
-
-def test_polygons_sharing_a_label_and_id_resolve(repository: Repository):
-    insert_edp_boundary(repository, LABEL, WKT, edp_id=7)
-    insert_edp_boundary(repository, LABEL, WKT, edp_id=7)
-
-    with repository.session() as session:
-        assert resolve_edp_id(session, LABEL) == 7
-
-
-def test_a_label_with_two_ids_means_none(repository: Repository):
-    insert_edp_boundary(repository, LABEL, WKT, edp_id=7)
-    insert_edp_boundary(repository, LABEL, WKT, edp_id=8)
-
-    with repository.session() as session:
-        assert resolve_edp_id(session, LABEL) is None
 
 
 def test_the_latest_base_price_at_or_before_the_moment_is_used(
@@ -155,9 +112,11 @@ def _insert_base_price_with(repository: Repository, column: str, value: str) -> 
     with repository.session() as session:
         session.execute(
             text(
-                "INSERT INTO public.edps (id, name, start_date) "
-                "VALUES (1, 'Test EDP', DATE '2026-01-01') ON CONFLICT DO NOTHING"
-            )
+                "INSERT INTO public.edps (id, name, start_date, capacity) "
+                "VALUES (1, 'Test EDP', DATE '2026-01-01', :capacity) "
+                "ON CONFLICT DO NOTHING"
+            ),
+            {"capacity": TEST_EDP_CAPACITY},
         )
         session.execute(
             text(

@@ -193,6 +193,30 @@ def _non_null_json_sql(table: str, rules: TableRules) -> str:
     return sql
 
 
+def _positive_integer_json_sql(table: str, rules: TableRules) -> str:
+    """Reject JSONB attributes that are not a whole number over 0.
+
+    Matches what `/check-boundary` accepts as an EDP_Id: a JSON number or digit
+    text, so `1.0`, `""`, `"abc"`, `0` and `true` all fail here rather than
+    turning every boundary check that touches the polygon into a 500. A NULL is
+    left to `non_null_json_columns`.
+    """
+    stage = staging_name(table)
+    sql = ""
+    for path in rules.positive_integer_json_columns:
+        expr = _json_path_expr(path)
+        sql += (
+            f"SELECT COUNT(*) INTO detail_count FROM pg_temp.{stage} "  # noqa: S608
+            f"WHERE btrim({expr}) !~ '^[0-9]*[1-9][0-9]*$';\n"
+            "IF detail_count > 0 THEN\n"
+            "  failures := array_append(failures, format("
+            f"'table={table} rule=positive_integer detail=%s row(s) with {path} "
+            "not a whole number over 0', detail_count));\n"
+            "END IF;\n"
+        )
+    return sql
+
+
 def _non_blank_columns_sql(table: str, rules: TableRules) -> str:
     """Reject NULL *or* whitespace-only values in a table column.
 
@@ -392,6 +416,8 @@ def _table_parts(
             parts.append(_json_key_sql(table, rules))
     if rules.non_null_json_columns:
         parts.append(_non_null_json_sql(table, rules))
+    if rules.positive_integer_json_columns:
+        parts.append(_positive_integer_json_sql(table, rules))
     if rules.non_blank_columns:
         parts.append(_non_blank_columns_sql(table, rules))
     if rules.allowed_values:

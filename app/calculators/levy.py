@@ -79,6 +79,7 @@ class LevyChargeRow(Protocol):
     """
 
     edp_id: int
+    edp_name: str
     edp_start_date: date
     base_price_per_unit: Decimal
     base_price_effective_from: datetime
@@ -111,6 +112,7 @@ class LevyCalculation(BaseModel):
     """
 
     edp_id: int
+    edp_name: str
     edp_start_date: date
     calculator_version: int
     units: int = Field(gt=0)
@@ -200,6 +202,7 @@ def calculate_levy(
     ]
     return LevyCalculation(
         edp_id=charge.edp_id,
+        edp_name=charge.edp_name,
         edp_start_date=charge.edp_start_date,
         calculator_version=LEVY_CALCULATOR_VERSION,
         units=units,

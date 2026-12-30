@@ -59,6 +59,9 @@ class TableRules(BaseModel):
     # columns whose text is actually read (not merely present).
     non_blank_columns: list[str] = Field(default_factory=list)
     non_null_json_columns: list[str] = Field(default_factory=list)
+    # JSONB attributes that, when present, must be a whole number over 0
+    # (a JSON number or digit text), for ids other tables are keyed on.
+    positive_integer_json_columns: list[str] = Field(default_factory=list)
     allowed_values: dict[str, list[str]] = Field(default_factory=dict)
     coefficient_ranges: dict[str, CoefficientRange] = Field(default_factory=dict)
     lookup_rows: dict[str, LookupRowRule] = Field(default_factory=dict)
