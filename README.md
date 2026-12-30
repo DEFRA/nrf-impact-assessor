@@ -291,8 +291,8 @@ without a redeploy, via an authenticated background job. To copy your local
 data to a CDP environment, follow
 [Loading Local Data into RDS](docs/local-data-load.md#loading-local-data-into-rds),
 which covers dumping, uploading and triggering through admin-frontend.
-To load the source files straight into RDS instead, follow
-[Load Source Files into RDS](docs/load-files-into-rds.md).
+To load source files straight into a development RDS database (not CDP), follow
+[Load Source Files into a Development RDS Database](docs/load-files-into-rds.md).
 
 1. Publish the gzipped per-table dumps to S3 and write a manifest naming them.
    The manifest maps each table to its dump key (relative to

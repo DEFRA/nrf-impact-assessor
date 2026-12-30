@@ -8,7 +8,7 @@ This guide explains how to load spatial reference data into a local PostGIS data
 
 ## Overview
 
-`scripts/load_data.py` reads spatial files and lookup databases from a local directory and writes them into the `public` schema in PostgreSQL/PostGIS. It is the only supported mechanism for seeding a local database with reference data. It can also load the same files into RDS: see [Load Source Files into RDS](load-files-into-rds.md).
+`scripts/load_data.py` reads spatial files and lookup databases from a local directory and writes them into the `public` schema in PostgreSQL/PostGIS. It is the only supported mechanism for seeding a local database with reference data. It can also load the same files into a development RDS database: see [Load Source Files into a Development RDS Database](load-files-into-rds.md). For CDP environments, use [data-sync](#loading-local-data-into-rds).
 
 The script handles three categories of data:
 
@@ -424,16 +424,7 @@ Files from a single `make` invocation carry the same timestamp, give or take a s
 
 ## Loading Local Data into RDS
 
-Use this to copy reference data from your local database to the RDS database of a CDP environment. There are two ways to do it:
-
-| | Data-sync (recommended) | [`load_data.py`](load-files-into-rds.md) |
-|---|---|---|
-| Loads from | Dumps of your local tables | The source files (GeoPackage, shapefile, GeoDatabase, SQLite) |
-| Needs a direct connection to RDS | No | Yes |
-| Quality checks and load history | Yes | No (geometry validity only) |
-| Can be rolled back | Yes, one version | No |
-
-The rest of this section covers data-sync: you upload table dumps to S3, and the deployed impact-assessor loads them into RDS itself.
+Use this to copy reference data from your local database to the RDS database of a CDP environment. The supported route is **data-sync**: you upload table dumps to S3, and the deployed impact-assessor loads them into RDS itself.
 
 ```mermaid
 flowchart LR
@@ -615,7 +606,7 @@ Removing the `data_active_version` row makes reads fall back to the highest vers
 | `zcat: can't stat` on restore | Wrong path passed to `BACKUP_FILE` | Use the full or relative path, e.g. `make db-restore BACKUP_FILE=./backups/foo.sql.gz` |
 | GRANT errors after per-table restore | Used `db-restore` instead of `db-restore-tables` | Use `make db-restore-tables BACKUP_DIR=./backups` — it applies schema grants before data |
 | `no public_schema_*.sql.gz found` | Backup was taken before the schema file was added | Re-take the backup with the current `db-backup-tables`, or manually restore globals + schema first |
-| Service finds no data after `load_data.py` on RDS | `data_active_version` points at a version that was deleted | [Reset the active version](load-files-into-rds.md#4-check-which-version-the-service-reads) |
+| Service finds no data after `load_data.py` on a development RDS database | `data_active_version` points at a version that was deleted | [Reset the active version](load-files-into-rds.md#4-check-which-version-the-service-reads) |
 | RDS upload returns `413` | The part is over the 100 MB limit | Dump again with `BACKUP_PART_SIZE=95m` |
 | RDS reload returns `409` | Another reload is running | Wait for it to finish |
 | RDS reload fails with `do not repeat the prefix in the key` | A manifest key is wrong or includes `DATA_SYNC_S3_PREFIX` | Correct the key, removing the prefix |
@@ -626,7 +617,7 @@ Removing the `data_active_version` row makes reads fall back to the highest vers
 
 ## Related Documentation
 
-- [load-files-into-rds.md](load-files-into-rds.md) — Loading source files straight into RDS
+- [load-files-into-rds.md](load-files-into-rds.md) — Loading source files straight into a development RDS database (not CDP)
 - [environment.md](environment.md) — Application, database and data-sync environment variables
 - [nrf-admin-frontend API](https://github.com/DEFRA/nrf-admin-frontend/blob/main/docs/api.md) — The upload and data-sync routes
 - [local-testing.md](local-testing.md) — Running assessments locally after data is loaded
