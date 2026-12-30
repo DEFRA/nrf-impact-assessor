@@ -12,6 +12,7 @@ from app.repositories.repository import Repository
 from tests.integration.conftest import (
     TEST_EDP_NAME,
     insert_base_price,
+    insert_edp,
     insert_inflation_index,
 )
 
@@ -48,14 +49,13 @@ def test_returns_the_priced_edp_id_and_name(client: TestClient, repository: Repo
     assert response.json()["edpName"] == TEST_EDP_NAME
 
 
-def test_edp_without_a_base_price_is_not_found(
-    client: TestClient, repository: Repository
-):
+def test_an_unknown_edp_is_not_found(client: TestClient, repository: Repository):
     insert_base_price(repository)
 
     response = client.post(URL, json=BODY | {"edpId": 99})
 
     assert response.status_code == 404
+    assert response.json()["detail"] == "No EDP with id 99"
 
 
 def test_prices_a_base_charge_with_pence(client: TestClient, repository: Repository):
@@ -189,9 +189,11 @@ def test_an_edp_id_beyond_the_column_range_is_not_found(
 @pytest.mark.parametrize(
     "body", [BODY, {k: v for k, v in BODY.items() if k != "edpId"}]
 )
-def test_no_base_prices_is_not_found(
+def test_an_edp_without_a_base_price_is_not_found(
     client: TestClient, repository: Repository, body: dict
 ):
+    insert_edp(repository)
+
     response = client.post(URL, json=body)
 
     assert response.status_code == 404

@@ -511,6 +511,29 @@ def insert_edp_boundary(
         session.commit()
 
 
+def insert_edp(
+    repository: Repository,
+    edp_id: int = 1,
+    start_date: date = date(2026, 1, 1),
+) -> None:
+    """Insert a committed edps row when missing."""
+    with repository.session() as session:
+        session.execute(
+            text(
+                "INSERT INTO public.edps (id, name, start_date, capacity) "
+                "VALUES (:id, :name, :start_date, :capacity) "
+                "ON CONFLICT (id) DO NOTHING"
+            ),
+            {
+                "id": edp_id,
+                "name": TEST_EDP_NAME,
+                "start_date": start_date,
+                "capacity": TEST_EDP_CAPACITY,
+            },
+        )
+        session.commit()
+
+
 def insert_base_price(
     repository: Repository,
     edp_id: int = 1,
@@ -526,20 +549,8 @@ def insert_base_price(
     Shared because the levy endpoint, lookup and constraint tests all seed
     their own base prices.
     """
+    insert_edp(repository, edp_id, edp_start_date)
     with repository.session() as session:
-        session.execute(
-            text(
-                "INSERT INTO public.edps (id, name, start_date, capacity) "
-                "VALUES (:id, :name, :start_date, :capacity) "
-                "ON CONFLICT (id) DO NOTHING"
-            ),
-            {
-                "id": edp_id,
-                "name": TEST_EDP_NAME,
-                "start_date": edp_start_date,
-                "capacity": TEST_EDP_CAPACITY,
-            },
-        )
         base_price_id = session.execute(
             text(
                 "INSERT INTO public.base_prices "

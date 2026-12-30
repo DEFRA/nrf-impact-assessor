@@ -139,6 +139,19 @@ def test_returns_not_found_when_no_base_price_is_in_force_for_the_edp(client, db
     response = client.post(URL, json=VALID_BODY)
 
     assert response.status_code == 404
+    assert response.json()["detail"] == (
+        "No base price in force for EDP 1 at 2026-10-14T08:30:00+00:00"
+    )
+
+
+def test_returns_not_found_when_the_edp_does_not_exist(client, db, session):
+    db["pricing"].return_value = None
+    session.get.return_value = None
+
+    response = client.post(URL, json=VALID_BODY | {"edpId": 999})
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == "No EDP with id 999"
 
 
 def test_prices_a_base_charge_with_pence(client, db):
