@@ -287,13 +287,19 @@ header matching `DATA_SYNC_AUTH_TOKEN`, not `x-api-key`.
 ## Reference data reload
 
 Reference/spatial tables can be reloaded from S3 `pg_dump` files at runtime,
-without a redeploy, via an authenticated background job.
+without a redeploy, via an authenticated background job. To copy your local
+data to a CDP environment, follow
+[Loading Local Data into RDS](docs/local-data-load.md#loading-local-data-into-rds),
+which covers dumping, uploading and triggering through admin-frontend.
+To load source files straight into a development RDS database (not CDP), follow
+[Load Source Files into a Development RDS Database](docs/load-files-into-rds.md).
 
-1. Publish the gzipped per-table dumps to S3 and POST a manifest naming them.
-   The manifest maps each table to its dump key plus the version to record. A
-   dump too large for one object may be given as the ordered list of its
-   `split -b` part keys (as `make db-backup-tables` produces); list order is
-   concatenation order and every part must be present.
+1. Publish the gzipped per-table dumps to S3 and write a manifest naming them.
+   The manifest maps each table to its dump key (relative to
+   `DATA_SYNC_S3_PREFIX`) plus the version to record. List only the tables you
+   want to reload. A dump too large for one object may be given as the ordered
+   list of its `split -b` part keys (as `make db-backup-tables` produces); list
+   order is concatenation order and every part must be present.
 
    ```json
    {
@@ -317,23 +323,28 @@ without a redeploy, via an authenticated background job.
    `DATA_SYNC_ENABLED=true`, `DATA_SYNC_S3_BUCKET`, `DATA_SYNC_S3_PREFIX`
    (optional), and `DATA_SYNC_AUTH_TOKEN`.
 
-3. Trigger a reload and poll for status (auth via the `X-Data-Sync-Token`
-   header). A reload runs only when the manifest `data_version` differs from the
-   last success, or with `?force=true`:
+3. POST the manifest to trigger a reload, then poll for status (auth via the
+   `X-Data-Sync-Token` header). A table already at the `version` in the manifest
+   is skipped, unless you pass `?force=true`:
 
    ```bash
    # Trigger (202 Accepted, returns a run_id)
    curl -X POST "$BASE_URL/admin/data-sync?force=false" \
-     -H "X-Data-Sync-Token: $TOKEN"
-   # or: make data-sync-trigger TOKEN=$TOKEN [FORCE=true]
+     -H "X-Data-Sync-Token: $TOKEN" \
+     -H "Content-Type: application/json" \
+     --data @manifest.json
+   # or: make data-sync-trigger TOKEN=$TOKEN MANIFEST=manifest.json [FORCE=true]
 
    # Poll status
    curl "$BASE_URL/admin/data-sync/<run_id>" -H "X-Data-Sync-Token: $TOKEN"
    ```
 
-Each run replaces every listed table transactionally (truncate, `COPY`) and is
-recorded in `data_sync_run` / `data_load_history`. A partial unique index allows
-only one run in flight at a time (a concurrent trigger returns `409`).
+Each run checks the dumps, then loads them as a new version of each table and
+makes those versions active, all in one transaction: if any table fails, none of
+them change. The previous version is kept, so `POST /admin/data-sync/rollback`
+can go back one step. Runs are recorded in `data_sync_run` / `data_load_history`.
+A partial unique index allows only one run in flight at a time (a concurrent
+trigger returns `409`).
 
 ## Custom Cloudwatch Metrics
 
