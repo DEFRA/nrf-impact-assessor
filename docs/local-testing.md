@@ -54,7 +54,7 @@ make sqs-depth                                # visible + in-flight counts
 make sqs-purge                                # clear the queue
 ```
 
-The default payload lives at `scripts/sample_quote_payload.json` and matches the quote schema the real `nrf-backend` publishes: `reference` (`NRL-######`), `boundaryGeojson` (holding `boundaryGeometryOriginal` and `intersectingEdps`), `housingUnits`, and `impactRequestedAt` (an ISO 8601 time with a timezone, required with a `reference`). Each `intersectingEdps` entry carries the EDP's `EDP_Id` as `edpId`, which the levy is priced for, and its `EDP_Name` as `label`; `/check-boundary` also emits `overlapAreaHa`, `overlapAreaSqm`, `overlapPercentage` and `catchments` per entry, which the sample omits since nothing downstream reads them. Each `catchments` item is `{"label": <the NN catchment's `N2K_Site_N`>, "catchmentOverlapPercentage": <share of the boundary lying in that catchment, 2dp>}`; the shares sum to 100 only when the catchments cover the whole boundary.
+The default payload lives at `scripts/sample_quote_payload.json` and matches the quote schema the real `nrf-backend` publishes: `reference` (`NRL-######`), `boundaryGeojson` (holding `boundaryGeometryOriginal` and `intersectingEdps`), `housingUnits`, and `impactRequestedAt` (an ISO 8601 time with a timezone, required with a `reference`; `nrf-backend` only saves the result when it is exactly the quote's `impact_requested_at`). Each `intersectingEdps` entry carries the EDP's `EDP_Id` as `edpId`, which the levy is priced for, and its `EDP_Name` as `label`; `/check-boundary` also emits `overlapAreaHa`, `overlapAreaSqm`, `overlapPercentage` and `catchments` per entry, which the sample omits since nothing downstream reads them. Each `catchments` item is `{"label": <the NN catchment's `N2K_Site_N`>, "catchmentOverlapPercentage": <share of the boundary lying in that catchment, 2dp>}`; the shares sum to 100 only when the catchments cover the whole boundary.
 
 > The LocalStack gateway stays on its default port `4566` (no remap). If another local stack — e.g. `nrf-backend`'s own LocalStack — already holds `4566`, override with `make sns-publish LOCALSTACK_URL=http://localhost:<port>` or export a different `AWS_ENDPOINT_URL` before `make up`.
 
@@ -211,7 +211,7 @@ curl -s -X POST http://localhost:8085/test/patch-backend \
   }'
 ```
 
-When `payload` is omitted, a stub payload is generated via the real `payload_mapper` (so the mapper is exercised too); `stub_edps` (1–10) controls how many stub NN catchments it contains, all under one EDP. Returns `400` for an invalid reference or unset `BACKEND_BASE_URL`, `502` when the PATCH itself fails. See the "nrf-backend callback" section above for pointing the service at a running backend.
+When `payload` is omitted, a stub payload is generated via the real `payload_mapper` (so the mapper is exercised too); `stub_edps` (1–10) controls how many stub NN catchments it contains, all under one EDP. `nrf-backend` answers `200` to the stub but saves nothing, because its `impactRequestedAt` is not the time of the quote's latest request. Returns `400` for an invalid reference or unset `BACKEND_BASE_URL`, `502` when the PATCH itself fails. See the "nrf-backend callback" section above for pointing the service at a running backend.
 
 ---
 

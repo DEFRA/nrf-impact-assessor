@@ -54,7 +54,7 @@ class ImpactAssessmentJob(BaseModel):
     )
     trace_id: str | None = Field(default=None, alias="traceId")
     # When nrf-backend requested this assessment. Echoed in the callback so the
-    # backend can ignore one that a later request has overtaken, and required
+    # backend can ignore one that does not answer its latest request, and required
     # with a reference, since the backend rejects a callback without it.
     impact_requested_at: AwareDatetime | None = Field(
         default=None, alias="impactRequestedAt"

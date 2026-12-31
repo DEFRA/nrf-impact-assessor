@@ -8,10 +8,11 @@ certificates other runs and manual testing leave behind can't use it up.
 import logging
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, Path
 from pydantic import Field
 
 from app.common.api_fields import CamelModel as _CamelModel
+from app.edps.errors import edp_not_found
 from app.edps.router import EdpResponse
 from app.repositories import edps as store
 from app.repositories.engine import get_shared_repository
@@ -50,9 +51,7 @@ def set_edp_capacity(
     with _get_repository().session() as session:
         edp = store.set_edp_capacity(session, edp_id, body.capacity)
         if edp is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail=f"No EDP with id {edp_id}"
-            )
+            raise edp_not_found(edp_id)
         session.commit()
         logger.info(f"EDP capacity set: edp_id={edp_id} capacity={body.capacity}")
         return EdpResponse.model_validate(edp)

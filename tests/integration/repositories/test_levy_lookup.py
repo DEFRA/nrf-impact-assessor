@@ -12,8 +12,8 @@ from sqlalchemy.exc import DataError, IntegrityError
 from app.repositories.levy import get_levy_pricing_rows
 from app.repositories.repository import Repository
 from tests.integration.conftest import (
-    TEST_EDP_CAPACITY,
     insert_base_price,
+    insert_edp,
     insert_inflation_index,
 )
 
@@ -109,15 +109,8 @@ def _insert_base_price_with(repository: Repository, column: str, value: str) -> 
         "staff_full_name": "Test Staff",
         "staff_email": "test.user@example.com",
     } | {column: value}
+    insert_edp(repository)
     with repository.session() as session:
-        session.execute(
-            text(
-                "INSERT INTO public.edps (id, name, start_date, capacity) "
-                "VALUES (1, 'Test EDP', DATE '2026-01-01', :capacity) "
-                "ON CONFLICT DO NOTHING"
-            ),
-            {"capacity": TEST_EDP_CAPACITY},
-        )
         session.execute(
             text(
                 "INSERT INTO public.base_prices "
