@@ -17,8 +17,8 @@ from sqlalchemy import create_engine
 # Allow imports from the project root
 sys.path.insert(0, str(Path(__file__).parent.parent))
 
-from app.core.repository import Repository
 from app.runner.runner import run_assessment
+from nrf_impact_core.repository import Repository
 from scripts.settings import db_settings
 from tests.regression.conftest import INTERNAL_TO_BASELINE_COLUMNS
 

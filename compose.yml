@@ -114,6 +114,8 @@ services:
             - sonar-project.properties
             - LICENCE
         - action: rebuild
+          path: ./packages
+        - action: rebuild
           path: ./pyproject.toml
           target: /home/nonroot/pyproject.toml
     networks:

@@ -12,8 +12,8 @@ from typing import Any
 from sqlalchemy import exists, select
 from sqlalchemy.orm import Session
 
-from app.core.models import Edp
 from app.models.db import BasePrice
+from nrf_impact_core.models import Edp
 
 
 class EdpNotFoundError(Exception):

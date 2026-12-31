@@ -11,8 +11,8 @@ from typing import NamedTuple
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.core.models import Edp
 from app.models.db import BasePrice, LevyInflationIndex
+from nrf_impact_core.models import Edp
 
 logger = logging.getLogger(__name__)
 

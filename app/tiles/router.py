@@ -16,9 +16,9 @@ from fastapi.responses import Response
 from sqlalchemy import text
 
 from app.config import TileServerConfig
-from app.core.active_version import get_active_version
-from app.core.repository import Repository
 from app.repositories.engine import get_shared_repository
+from nrf_impact_core.active_version import get_active_version
+from nrf_impact_core.repository import Repository
 
 logger = logging.getLogger(__name__)
 

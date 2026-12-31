@@ -6,8 +6,8 @@ import geopandas as gpd
 import pytest
 from shapely.geometry import Polygon
 
-from app.core.repository import Repository
 from app.runner.runner import run_assessment
+from nrf_impact_core.repository import Repository
 
 pytestmark = pytest.mark.integration
 

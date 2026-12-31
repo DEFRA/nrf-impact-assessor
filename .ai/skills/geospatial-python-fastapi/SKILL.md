@@ -14,9 +14,9 @@ Read these project rules before editing geospatial code:
 
 Use repository examples as the source of truth:
 
-- `app/core/models.py` for SQLAlchemy 2 + GeoAlchemy model style.
+- `packages/nrf-impact-core/src/nrf_impact_core/models.py` for SQLAlchemy 2 + GeoAlchemy model style.
 - `app/boundary/router.py`, `app/wwtw/router.py`, and `app/tiles/router.py` for API boundary and CRS patterns.
-- `app/core/repository.py` for PostGIS query patterns.
+- `packages/nrf-impact-core/src/nrf_impact_core/repository.py` for PostGIS query patterns.
 - `scripts/load_data.py` for batch GeoPandas ingestion.
 
 ## API Endpoint Checklists
@@ -43,5 +43,5 @@ Migration files live under `alembic/versions/` in this repo.
 ## Testing
 
 - Test harness distinction: `tests/integration/` runs against a temporary `test_nrf_impact` DB (Alembic applies migrations on each run); `tests/regression/` runs against the production `nrf_impact` DB. Pick the right harness — do not add regression-style tests to integration and vice versa.
-- Prefer existing fixtures under `tests/data/fixtures/` and helpers in `tests/unit/spatial/`, `tests/unit/api/`, and `tests/integration/`.
+- Prefer existing fixtures under `tests/data/fixtures/` and helpers in `packages/nrf-impact-core/tests/`, `tests/unit/api/`, and `tests/integration/`.
 - Run the smallest relevant test set first, then broader tests when shared spatial behaviour changes.

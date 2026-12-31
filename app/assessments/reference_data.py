@@ -14,7 +14,7 @@ import logging
 
 from sqlalchemy import func, select
 
-from app.core.models import (
+from nrf_impact_core.models import (
     CoefficientLayer,
     LookupTable,
     LpaBoundaries,
@@ -22,7 +22,7 @@ from app.core.models import (
     Subcatchments,
     WwtwCatchments,
 )
-from app.core.repository import Repository
+from nrf_impact_core.repository import Repository
 
 logger = logging.getLogger(__name__)
 

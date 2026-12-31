@@ -37,8 +37,8 @@ from typing import IO
 from uuid import UUID
 
 from app.config import DatabaseSettings
-from app.core.sql import assert_safe_identifier
 from app.data_sync.qc_rules import QcRules
+from nrf_impact_core.sql import assert_safe_identifier
 
 logger = logging.getLogger(__name__)
 

@@ -20,8 +20,8 @@ import pytest
 from load_data import SpatialDataLoader
 from sqlalchemy import text
 
-from app.core.repository import Repository
 from app.runner.runner import run_assessment
+from nrf_impact_core.repository import Repository
 
 pytestmark = pytest.mark.integration
 

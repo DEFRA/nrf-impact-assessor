@@ -1,8 +1,8 @@
 """Service settings: API server, database, AWS, backend, tiles, data sync and
 aerial proxy.
 
-Assessment settings live with their package: app/core/config.py,
-app/nutrient/config.py and app/gcn/config.py.
+Assessment settings live with their package: nrf_impact_core.config,
+nrf_nutrient.config and app.gcn.config.
 """
 
 import os

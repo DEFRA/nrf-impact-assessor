@@ -22,7 +22,7 @@ from sqlalchemy import (
 from sqlalchemy.dialects.postgresql import JSONB
 from sqlalchemy.orm import Mapped, mapped_column
 
-from app.core.models import Base
+from nrf_impact_core.models import Base
 
 # The shared check expression for every table whose comment must contain a
 # non-whitespace character

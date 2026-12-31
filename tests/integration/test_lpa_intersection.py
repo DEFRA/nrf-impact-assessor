@@ -6,7 +6,7 @@ import pytest
 from shapely.geometry import box
 
 from app.boundary.lpas import UnnamedLpaError, find_intersecting_lpas
-from app.core.repository import Repository
+from nrf_impact_core.repository import Repository
 from tests.conftest import LPA_BROADLAND, LPA_NORTH_NORFOLK
 
 from .conftest import TEST_BOUNDARY_BOX, bng_gdf, insert_spatial_row, set_active_version

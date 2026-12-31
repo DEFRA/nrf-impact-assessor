@@ -1,0 +1,29 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nrf-impact-core"
+version = "0.1.0"
+description = "Reference data access and spatial helpers shared by the NRF assessments"
+requires-python = ">=3.14"
+dependencies = [
+    "cachetools>=8.0.5",
+    "geoalchemy2>=0.20.0",
+    "geopandas>=1.2.1",
+    "pandas>=3.1.2",
+    "psycopg2-binary>=2.9.12",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "pyproj>=3.8.0",
+    "shapely>=2.2.0",
+    "sqlalchemy>=2.1.10",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nrf_impact_core"]
+
+# Rebuild when the code changes, not only this file. uv otherwise reuses a
+# cached wheel for non-editable installs.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]

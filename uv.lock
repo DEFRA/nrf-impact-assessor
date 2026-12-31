@@ -13,6 +13,13 @@ resolution-markers = [
     "platform_python_implementation == 'PyPy' and sys_platform != 'emscripten' and sys_platform != 'win32'",
 ]
 
+[manifest]
+members = [
+    "nrf-impact-assessor",
+    "nrf-impact-core",
+    "nrf-nutrient",
+]
+
 [[package]]
 name = "agent-detector"
 version = "2.0.0"
@@ -1459,6 +1466,8 @@ dependencies = [
     { name = "httpx" },
     { name = "moto" },
     { name = "notifications-python-client" },
+    { name = "nrf-impact-core" },
+    { name = "nrf-nutrient" },
     { name = "numpy" },
     { name = "pillow" },
     { name = "psycopg2-binary" },
@@ -1502,6 +1511,8 @@ requires-dist = [
     { name = "httpx", specifier = "==0.29.0" },
     { name = "moto", specifier = ">=5.2.7" },
     { name = "notifications-python-client", specifier = ">=12.1.0" },
+    { name = "nrf-impact-core", editable = "packages/nrf-impact-core" },
+    { name = "nrf-nutrient", editable = "packages/nrf-nutrient" },
     { name = "numpy", specifier = ">=2.5.3" },
     { name = "pillow", specifier = ">=12.3.0" },
     { name = "psycopg2-binary", specifier = ">=2.9.12" },
@@ -1527,6 +1538,60 @@ dev = [
     { name = "pytest-mock", specifier = ">=3.15.1" },
     { name = "ruff", specifier = "==0.17.8" },
     { name = "taskipy", specifier = "==1.14.1" },
+]
+
+[[package]]
+name = "nrf-impact-core"
+version = "0.1.0"
+source = { editable = "packages/nrf-impact-core" }
+dependencies = [
+    { name = "cachetools" },
+    { name = "geoalchemy2" },
+    { name = "geopandas" },
+    { name = "pandas" },
+    { name = "psycopg2-binary" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+    { name = "pyproj" },
+    { name = "shapely" },
+    { name = "sqlalchemy" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "cachetools", specifier = ">=8.0.5" },
+    { name = "geoalchemy2", specifier = ">=0.20.0" },
+    { name = "geopandas", specifier = ">=1.2.1" },
+    { name = "pandas", specifier = ">=3.1.2" },
+    { name = "psycopg2-binary", specifier = ">=2.9.12" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
+    { name = "pyproj", specifier = ">=3.8.0" },
+    { name = "shapely", specifier = ">=2.2.0" },
+    { name = "sqlalchemy", specifier = ">=2.1.10" },
+]
+
+[[package]]
+name = "nrf-nutrient"
+version = "0.1.0"
+source = { editable = "packages/nrf-nutrient" }
+dependencies = [
+    { name = "geopandas" },
+    { name = "nrf-impact-core" },
+    { name = "numpy" },
+    { name = "pandas" },
+    { name = "pydantic" },
+    { name = "pydantic-settings" },
+]
+
+[package.metadata]
+requires-dist = [
+    { name = "geopandas", specifier = ">=1.2.1" },
+    { name = "nrf-impact-core", editable = "packages/nrf-impact-core" },
+    { name = "numpy", specifier = ">=2.5.3" },
+    { name = "pandas", specifier = ">=3.1.2" },
+    { name = "pydantic", specifier = ">=2.14.4" },
+    { name = "pydantic-settings", specifier = ">=2.16.4" },
 ]
 
 [[package]]

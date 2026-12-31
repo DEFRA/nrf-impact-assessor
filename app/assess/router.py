@@ -24,9 +24,9 @@ from pydantic import BaseModel
 
 from app.assess._geometry import inject_job_fields, read_geometry_from_upload
 from app.config import ApiServerConfig
-from app.core.repository import Repository
 from app.repositories.engine import get_shared_repository
 from app.runner.runner import run_assessment
+from nrf_impact_core.repository import Repository
 
 logger = logging.getLogger(__name__)
 

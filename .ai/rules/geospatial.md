@@ -72,7 +72,7 @@ CREATE INDEX idx_sites_geom ON sites USING GIST (geom);
 gdf["area"] = gdf.geometry.area
 
 # Prefer projected CRS
-gdf = gdf.to_crs(27700)
+gdf = reproject(gdf, 27700)
 gdf["area_m2"] = gdf.geometry.area
 ```
 
@@ -81,7 +81,7 @@ gdf["area_m2"] = gdf.geometry.area
 - Use GeoPandas for batch geospatial processing, not for high-volume request-time database work unless the result size is controlled.
 - Do not load entire large tables into GeoPandas inside API requests.
 - Always check CRS before spatial operations. Always set CRS when constructing a `GeoDataFrame`.
-- Use `to_crs()` only when the current CRS is correctly set.
+- Convert with `reproject` (`nrf_impact_core.spatial.datum_grid`) or `ensure_crs` (`nrf_impact_core.spatial.utils`), not `to_crs()`: they fail when the OSTN15 grid is missing, where `to_crs()` is silently about 3m out. The current CRS must be correctly set first.
 - Use vectorised operations instead of row-by-row loops. Avoid `iterrows()` for geospatial processing unless the dataset is very small.
 - Use spatial indexes and `sjoin` for spatial joins.
 

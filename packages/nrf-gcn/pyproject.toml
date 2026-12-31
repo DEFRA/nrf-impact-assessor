@@ -1,0 +1,22 @@
+[build-system]
+requires = ["hatchling"]
+build-backend = "hatchling.build"
+
+[project]
+name = "nrf-gcn"
+version = "0.1.0"
+description = "NRF great crested newt impact assessment"
+requires-python = ">=3.14"
+dependencies = [
+    "geoalchemy2>=0.20.0",
+    "geopandas>=1.2.1",
+    "nrf-impact-core==0.1.0",
+    "pandas>=3.1.2",
+    "pydantic>=2.14.4",
+    "pydantic-settings>=2.16.4",
+    "shapely>=2.2.0",
+    "sqlalchemy>=2.1.10",
+]
+
+[tool.hatch.build.targets.wheel]
+packages = ["src/nrf_gcn"]

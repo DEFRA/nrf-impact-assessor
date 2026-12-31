@@ -16,7 +16,6 @@ from pydantic import (
 )
 from pydantic.alias_generators import to_camel
 
-from app.core.repository import Repository
 from app.edps.errors import edp_not_found
 from app.levy.calculator import (
     MAX_LEVY_AMOUNT,
@@ -30,6 +29,7 @@ from app.levy.service import price_levy
 from app.levy.wire import LevyRecalculationResponse
 from app.repositories.edps import get_edp
 from app.repositories.engine import get_shared_repository
+from nrf_impact_core.repository import Repository
 
 logger = logging.getLogger(__name__)
 
