@@ -22,3 +22,8 @@ dependencies = [
 
 [tool.hatch.build.targets.wheel]
 packages = ["src/nrf_impact_core"]
+
+# Rebuild when the code changes, not only this file. uv otherwise reuses a
+# cached wheel for non-editable installs.
+[tool.uv]
+cache-keys = [{ file = "pyproject.toml" }, { file = "src/**/*.py" }]

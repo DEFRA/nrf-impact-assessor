@@ -1,14 +1,14 @@
 """Which version of each reference table reads should use.
 
 Retention keeps MAX(version) and MAX(version)-1 per table (see
-old_version_cleanup_sql in app/data_sync/restore.py). Reads that need "the
+the service's data sync). Reads that need "the
 live version" resolve the data_active_version pointer instead of computing
 MAX(version) directly, so a rollback (moving the pointer back one step)
 changes what reads see. When no pointer row exists yet for a table,
 get_active_version falls back to MAX(version).
 
 Only the read lives in core. Moving the pointer (set_active_version,
-rollback_table) is a service operation in app/data_sync/active_version.py.
+rollback_table) is a service operation.
 """
 
 from sqlalchemy import text

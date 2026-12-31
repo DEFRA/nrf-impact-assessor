@@ -84,18 +84,18 @@ uv run ruff format .
 
 #### Package boundaries
 
-`app.core` is shared by every assessment, `app.nutrient` and `app.gcn` are the
-assessments, and the rest of `app` is the service around them. Core imports
+`nrf_impact_core` is shared by every assessment, `nrf_nutrient` and `app.gcn` are
+the assessments, and the rest of `app` is the service around them. Core imports
 neither the assessments nor the service, the assessments import only core, and
 they never import each other. [import-linter](https://import-linter.readthedocs.io/)
-enforces this in CI with the contract in `pyproject.toml`:
+enforces this in CI with the contracts in `pyproject.toml`:
 
 ```bash
 uv run lint-imports
 ```
 
 A new top-level package under `app` fails the check until it is added to a layer
-in that contract.
+in the `app` contract.
 
 #### Pre-commit Hooks
 
@@ -255,7 +255,7 @@ Ensure the python virtual environment is configured and libraries are installed 
 Testing follows the [FastApi documented approach](https://fastapi.tiangolo.com/tutorial/testing/); using pytest & starlette.
 
 ```bash
-make test      # or: uv run pytest tests/ app/ -v
+make test      # or: uv run pytest tests/ app/ packages/ -v
 ```
 
 ## API endpoints

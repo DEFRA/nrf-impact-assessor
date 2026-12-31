@@ -3,7 +3,7 @@ layers and the active-version tracking tables.
 
 ``DataLoadHistory.run_id`` references ``public.data_sync_run``, which the
 service defines. The reference is by name and only resolves once the
-service models are imported, as Alembic and ``app.models.metadata`` do.
+service models are imported.
 """
 
 from datetime import date, datetime

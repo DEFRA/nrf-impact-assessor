@@ -1,4 +1,4 @@
-"""Constants shared across the app, and the settings the core library reads: the
+"""Constants the assessments share, and the settings the core library reads: the
 spatial query cache and debug output."""
 
 import os
@@ -12,7 +12,7 @@ from pydantic_settings import BaseSettings, SettingsConfigDict
 
 @dataclass(frozen=True)
 class PhysicalConstants:
-    """Constants shared across the app: physical, mathematical and geometric."""
+    """Constants the assessments share: physical, mathematical and geometric."""
 
     CRS_BRITISH_NATIONAL_GRID: str = "EPSG:27700"
     DAYS_PER_YEAR: float = 365.25

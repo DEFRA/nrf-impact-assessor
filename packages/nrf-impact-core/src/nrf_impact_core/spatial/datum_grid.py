@@ -8,7 +8,7 @@ PROJ ships no UK grid. Without this file every EPSG:4326 <-> EPSG:27700
 conversion silently falls back to a 7-parameter Helmert approximation of the
 OSGB36/ETRS89 relationship, which is wrong by roughly 3m across East Anglia.
 That is two orders of magnitude larger than the centimetre-scale overlaps
-`/check-boundary` resolves against EDP exclusion zones, so without the grid a
+the service resolves against EDP exclusion zones, so without the grid a
 boundary drawn within a few metres of a zone edge can be judged eligible when
 it is not (or the reverse), and results disagree between environments.
 
@@ -25,18 +25,24 @@ no accompanying configuration to change.
 """
 
 import hashlib
+import math
 import urllib.request
-import warnings
 from functools import lru_cache
 from pathlib import Path
 
 import geopandas as gpd
 import pyproj
-from pyproj.transformer import TransformerGroup
+from pyproj import Transformer
+from pyproj.exceptions import ProjError
 
 GRID_FILENAME = "uk_os_OSTN15_NTv2_OSGBtoETRS.tif"
 GRID_URL = f"https://cdn.proj.org/{GRID_FILENAME}"
 GRID_SHA256 = "5d6ed64d2119952c4c559fa1fccbc594b6520fc3ec3ef2fc10be13202c4384fa"
+
+# A point in Norwich, and where OSTN15 puts it. The Helmert fallback is 3.2m away.
+CHECK_LON_LAT = (1.29, 52.63)
+CHECK_BNG = (622746.08, 308661.76)
+CHECK_TOLERANCE_M = 0.1
 
 
 class MissingDatumGridError(RuntimeError):
@@ -44,22 +50,29 @@ class MissingDatumGridError(RuntimeError):
 
 
 def grid_available() -> bool:
-    """Whether PROJ can use the grid to convert between WGS 84 and the BNG."""
-    with warnings.catch_warnings():
-        # pyproj also warns when the best transformation is unavailable.
-        warnings.simplefilter("ignore", UserWarning)
-        return TransformerGroup("EPSG:4326", "EPSG:27700").best_available
+    """Whether PROJ converts a known point as it should with the grid.
+
+    Checks a result rather than looking for the file, because PROJ also falls
+    back silently when the file is damaged.
+    """
+    try:
+        easting, northing = Transformer.from_crs(
+            "EPSG:4326", "EPSG:27700", always_xy=True
+        ).transform(*CHECK_LON_LAT)
+    except ProjError:
+        return False
+    return math.dist((easting, northing), CHECK_BNG) < CHECK_TOLERANCE_M
 
 
-# Only success is cached: an exception isn't, so installing the grid and
-# retrying works in the same session.
 @lru_cache(maxsize=1)
 def require_grid() -> None:
     """Raise MissingDatumGridError unless PROJ can use the grid."""
     if not grid_available():
+        # PROJ remembers a grid it couldn't find, hence the restart.
         message = (
-            f"PROJ cannot find {GRID_FILENAME}, so coordinates would be about "
-            "3m out. Install it with: python -m nrf_impact_core.spatial.datum_grid"
+            f"PROJ cannot use {GRID_FILENAME}, so coordinates would be about 3m "
+            "out. Run: python -m nrf_impact_core.spatial.datum_grid, then "
+            "restart Python"
         )
         raise MissingDatumGridError(message)
 
@@ -92,12 +105,15 @@ def install() -> Path:
         raise SystemExit(message)
 
     destination = Path(pyproj.datadir.get_data_dir()) / GRID_FILENAME
-    destination.write_bytes(payload)
+    # Renamed into place, so an interrupted install can't leave a partial grid.
+    partial = destination.with_suffix(".partial")
+    partial.write_bytes(payload)
     # Read-only: nothing should ever rewrite the grid in place. This is not a
     # security boundary -- the build runs as the same unprivileged user that
     # owns the virtualenv, so that user can still chmod or replace the file.
     # It guards against accident, not against a determined process.
-    destination.chmod(0o444)
+    partial.chmod(0o444)
+    partial.replace(destination)
     return destination
 
 

@@ -43,5 +43,5 @@ Migration files live under `alembic/versions/` in this repo.
 ## Testing
 
 - Test harness distinction: `tests/integration/` runs against a temporary `test_nrf_impact` DB (Alembic applies migrations on each run); `tests/regression/` runs against the production `nrf_impact` DB. Pick the right harness — do not add regression-style tests to integration and vice versa.
-- Prefer existing fixtures under `tests/data/fixtures/` and helpers in `tests/unit/spatial/`, `tests/unit/api/`, and `tests/integration/`.
+- Prefer existing fixtures under `tests/data/fixtures/` and helpers in `packages/nrf-impact-core/tests/`, `tests/unit/api/`, and `tests/integration/`.
 - Run the smallest relevant test set first, then broader tests when shared spatial behaviour changes.
