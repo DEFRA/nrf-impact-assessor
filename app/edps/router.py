@@ -4,10 +4,11 @@ each can commit to."""
 from datetime import date
 from typing import Annotated
 
-from fastapi import APIRouter, HTTPException, Path, status
+from fastapi import APIRouter, Path
 from pydantic import ConfigDict
 
 from app.common.api_fields import CamelModel as _CamelModel
+from app.edps.errors import edp_not_found
 from app.repositories import edps as store
 from app.repositories.engine import get_shared_repository
 from app.repositories.repository import Repository
@@ -53,7 +54,5 @@ def get_edp(edp_id: Annotated[int, Path(gt=0)]) -> EdpResponse:
     with _get_repository().session() as session:
         edp = store.get_edp(session, edp_id)
         if edp is None:
-            raise HTTPException(
-                status_code=status.HTTP_404_NOT_FOUND, detail=f"No EDP with id {edp_id}"
-            )
+            raise edp_not_found(edp_id)
         return EdpResponse.model_validate(edp)
