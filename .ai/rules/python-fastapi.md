@@ -65,7 +65,7 @@ The repository layer mixes the SQLAlchemy ORM/query builder with raw `text()` fo
 - Pass **values** as bound parameters, never interpolate them into the SQL. With `text()` use named placeholders and a params dict: `session.execute(text("... WHERE name = :name"), {"name": name})`. Never f-string, `.format()`, `%`, or `+` a value into a SQL string.
 - Geometry/WKT from request input must go through bound params (`ST_GeomFromText(:geom_wkt)`) or a GeoAlchemy2 expression inside a `select()` — never string-interpolated.
 - SQL **identifiers** (schema, table, column names) cannot be parameterised. Only interpolate an identifier when both are true: (1) it comes from a hard-coded allowlist (e.g. the `TILE_LAYERS` dict) or a validated ORM construct, never request input; and (2) it is checked with a strict allowlist regex (see `_assert_safe_identifier` / `_assert_safe_qualified` in `app/repositories/repository.py`) before it reaches the SQL string.
-- Structural args to compiled `text()` SQL are developer-controlled ORM constructs; a `# noqa: S608` needs a comment tracing the value to an allowlist or constant.
+- Structural args to compiled `text()` SQL must be developer-controlled ORM constructs, never request-derived. Trace every value interpolated into `text()` to an allowlist or constant, including in `app/repositories/repository.py`, where `.ruff.toml` turns S608 off; a `# noqa: S608` needs a comment showing that trace.
 
 ## Performance
 

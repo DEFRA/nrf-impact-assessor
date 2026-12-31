@@ -9,6 +9,7 @@ description: Use when changing Python, FastAPI, SQLAlchemy, PostGIS, GeoAlchemy2
 
 Read these project rules before editing geospatial code:
 
+- `.ai/rules/index.md`
 - `.ai/rules/python-fastapi.md`
 - `.ai/rules/geospatial.md`
 
