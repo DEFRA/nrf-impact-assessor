@@ -51,13 +51,10 @@ def reset_engine_singleton():
 
 
 @pytest.fixture(autouse=True)
-def _env(monkeypatch, test_engine):
+def _env(monkeypatch):
     monkeypatch.setenv("DATA_SYNC_AUTH_TOKEN", "test-token")
     monkeypatch.setenv("DB_IAM_AUTHENTICATION", "false")
     monkeypatch.setenv("DB_DATABASE", "test_nrf_impact")
-    yield
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_sync_run"))
 
 
 def _insert_running(test_engine, *, age: timedelta) -> str:

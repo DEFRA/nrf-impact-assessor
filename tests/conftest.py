@@ -34,6 +34,12 @@ EDP_NAME = (
 )
 # The EDP_Id the edp_boundary_extents GeoPackage carries for that EDP.
 EDP_ID = 1
+# An EDP id no test seeds, and the 404 detail the endpoints give for it
+UNKNOWN_EDP_ID = 99
+UNKNOWN_EDP_DETAIL = "No EDP with id 99"
+# The 404 detail the levy endpoint gives when EDP_ID has no base price in force
+# at 2026-10-14T08:30:00Z, the request date its tests send
+NO_BASE_PRICE_DETAIL = "No base price in force for EDP 1 at 2026-10-14T08:30:00+00:00"
 # When nrf-backend requested an impact assessment, as its SNS message carries
 # it and as a job holds it
 IMPACT_REQUESTED_AT_JSON = "2026-12-18T11:55:00.123Z"

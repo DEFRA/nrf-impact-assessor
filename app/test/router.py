@@ -470,7 +470,8 @@ def _build_stub_patch_payload(stub_edps: int = 1) -> dict:
         total=NutrientImpact(nitrogen_total_kg_yr=0.0, phosphorus_total_kg_yr=0.0),
         catchment_impacts=catchments,
     )
-    # Now, so nrf-backend does not ignore it as overtaken by a later request
+    # nrf-backend answers 200 but saves nothing, as this is not the time of the
+    # quote's latest request. That is enough to test the plumbing.
     payload = build_quote_patch_payload(
         [stub_result],
         [IntersectingEdp(label=_STUB_EDP_LABEL, edp_id=1)],
@@ -497,8 +498,11 @@ def patch_backend(request: PatchBackendRequest) -> PatchBackendResponse:
     to nrf-backend is reachable, and the route prefix matches.
 
     If `payload` is omitted, a stub payload is generated via the real
-    payload_mapper so the mapper is exercised too. Pass a payload explicitly to
-    reproduce bad-payload scenarios (e.g. to see a 400 from nrf-backend).
+    payload_mapper so the mapper is exercised too. nrf-backend accepts the stub
+    but saves nothing, because it only applies a callback whose
+    `impactRequestedAt` is exactly the quote's `impact_requested_at`. Pass a
+    payload explicitly to save an assessment, or to reproduce bad-payload
+    scenarios (e.g. to see a 400 from nrf-backend).
 
     Returns 502 on any backend failure (HTTP status error or transport error)
     so the HTTP status reflects reality; the detail message contains the

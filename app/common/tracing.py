@@ -1,5 +1,6 @@
 import contextvars
 from logging import getLogger
+from time import perf_counter
 
 from fastapi import Request
 from starlette.middleware.base import BaseHTTPMiddleware
@@ -15,6 +16,20 @@ ctx_request = contextvars.ContextVar("request")
 ctx_response = contextvars.ContextVar("response")
 
 
+def _record_response(status_code: int, started_at: float) -> None:
+    """Put the outcome on every later log line of the request.
+
+    That includes uvicorn's access line, which is logged after the middleware
+    returns. `response_time` is in milliseconds, as the Node services log it.
+    """
+    ctx_response.set(
+        {
+            "status_code": status_code,
+            "response_time": round((perf_counter() - started_at) * 1000),
+        }
+    )
+
+
 # Inbound HTTP requests on the platform will have a `x-cdp-request-id` header.
 # This can be used to follow a single request across multiple services.
 # TraceIdMiddleware handles extracting the tracing header and persisting it
@@ -27,8 +42,14 @@ class TraceIdMiddleware(BaseHTTPMiddleware):
 
         ctx_request.set({"url": str(request.url), "method": request.method})
 
-        response = await call_next(request)
-        ctx_response.set({"status_code": response.status_code})
+        started_at = perf_counter()
+        try:
+            response = await call_next(request)
+        except Exception:
+            # The server answers an unhandled exception with a 500.
+            _record_response(500, started_at)
+            raise
+        _record_response(response.status_code, started_at)
 
         if response.status_code >= 400:
             level = "warning" if response.status_code < 500 else "error"

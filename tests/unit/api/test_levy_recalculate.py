@@ -14,7 +14,13 @@ from app.common.auth import API_KEY_HEADER, require_api_key
 from app.config import config
 from app.main import app
 from app.repositories.levy import LevyPricingRows
-from tests.conftest import EDP_NAME
+from tests.conftest import (
+    EDP_ID,
+    EDP_NAME,
+    NO_BASE_PRICE_DETAIL,
+    UNKNOWN_EDP_DETAIL,
+    UNKNOWN_EDP_ID,
+)
 
 URL = "/levy/recalculate"
 VALID_BODY = {"edpId": 1, "units": 10, "requestDate": "2026-10-14T08:30:00Z"}
@@ -133,12 +139,26 @@ def test_inflates_the_levy_in_a_later_charging_year(client, db):
     assert response.json()["inflationAdjustedAmount"] == 28087.5
 
 
-def test_returns_not_found_when_no_base_price_is_in_force_for_the_edp(client, db):
+def test_returns_not_found_when_no_base_price_is_in_force_for_the_edp(
+    client, db, mocker
+):
     db["pricing"].return_value = None
+    mocker.patch("app.levy.router.get_edp", return_value=SimpleNamespace(id=EDP_ID))
 
     response = client.post(URL, json=VALID_BODY)
 
     assert response.status_code == 404
+    assert response.json()["detail"] == NO_BASE_PRICE_DETAIL
+
+
+def test_returns_not_found_when_the_edp_does_not_exist(client, db, mocker):
+    db["pricing"].return_value = None
+    mocker.patch("app.levy.router.get_edp", return_value=None)
+
+    response = client.post(URL, json=VALID_BODY | {"edpId": UNKNOWN_EDP_ID})
+
+    assert response.status_code == 404
+    assert response.json()["detail"] == UNKNOWN_EDP_DETAIL
 
 
 def test_prices_a_base_charge_with_pence(client, db):

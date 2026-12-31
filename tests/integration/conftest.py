@@ -22,6 +22,7 @@ CRS_BNG = "EPSG:27700"
 TEST_DATABASE = "test_nrf_impact"
 TEST_EDP_CAPACITY = 15780
 TEST_EDP_NAME = "Test EDP"
+TEST_EDP_START_DATE = date(2026, 1, 1)
 
 # The 1 km square the spatial-intersection tests check against, in EPSG:27700.
 TEST_BOUNDARY_BOX = box(600000, 300000, 601000, 301000)
@@ -63,21 +64,26 @@ def insert_spatial_row(
     return str(row_id)
 
 
+# Every table a data sync can load.
+SYNC_TABLES = (
+    "coefficient_layer",
+    "edp_boundary_layer",
+    "edp_edges",
+    "edp_excluded_areas",
+    "gcn_ponds",
+    "gcn_risk_zones",
+    "lookup_table",
+    "lpa_boundaries",
+    "nn_catchments",
+    "subcatchments",
+    "wwtw_catchments",
+)
+
 # Every reference table an integration test may leave committed rows in.
 # Truncated before each test that declares `clean_reference_tables`.
 REFERENCE_TABLES = (
-    "coefficient_layer",
-    "nn_catchments",
-    "wwtw_catchments",
-    "lpa_boundaries",
-    "subcatchments",
-    "gcn_risk_zones",
-    "gcn_ponds",
-    "edp_edges",
-    "edp_boundary_layer",
-    "edp_excluded_areas",
+    *SYNC_TABLES,
     "data_active_version",
-    "lookup_table",
     "base_prices",
     "edps",
     "levy_inflation_index",
@@ -506,21 +512,12 @@ def insert_edp_boundary(
         session.commit()
 
 
-def insert_base_price(
+def insert_edp(
     repository: Repository,
-    edp_id: int = 1,
-    effective_from: datetime = datetime(2026, 1, 1, tzinfo=UTC),
-    price: str = "2675",
-    edp_start_date: date = date(2026, 1, 1),
-    requestor: str | None = "Test Requestor",
-    jira_ticket: str | None = "NRF2-1000",
-) -> int:
-    """Insert a committed base_prices row, and its EDP when missing, and return
-    the base price id.
-
-    Shared because the levy endpoint, lookup and constraint tests all seed
-    their own base prices.
-    """
+    edp_id: int = EDP_ID,
+    start_date: date = TEST_EDP_START_DATE,
+) -> None:
+    """Insert a committed edps row when missing."""
     with repository.session() as session:
         session.execute(
             text(
@@ -531,10 +528,30 @@ def insert_base_price(
             {
                 "id": edp_id,
                 "name": TEST_EDP_NAME,
-                "start_date": edp_start_date,
+                "start_date": start_date,
                 "capacity": TEST_EDP_CAPACITY,
             },
         )
+        session.commit()
+
+
+def insert_base_price(
+    repository: Repository,
+    edp_id: int = EDP_ID,
+    effective_from: datetime = datetime(2026, 1, 1, tzinfo=UTC),
+    price: str = "2675",
+    edp_start_date: date = TEST_EDP_START_DATE,
+    requestor: str | None = "Test Requestor",
+    jira_ticket: str | None = "NRF2-1000",
+) -> int:
+    """Insert a committed base_prices row, and its EDP when missing, and return
+    the base price id.
+
+    Shared because the levy endpoint, lookup and constraint tests all seed
+    their own base prices.
+    """
+    insert_edp(repository, edp_id, edp_start_date)
+    with repository.session() as session:
         base_price_id = session.execute(
             text(
                 "INSERT INTO public.base_prices "

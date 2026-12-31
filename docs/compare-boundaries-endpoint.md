@@ -88,6 +88,6 @@ No log line carries coordinates or GeoJSON.
 
 The facts are logged, never returned, and say nothing of where the boundary lies: `format`, `crs` (a registry code such as `EPSG:4326`, or `none`, `unrecognised` or `conflicting`, never the text the file gave), `crs_declared` (for `conflicting`, what each case variant of the `crs` member declares, such as `null,EPSG:3857`), `crs_assumed` (no `crs` member, so read as WGS84), `geometry`, `features`, `vertices` and `has_z`. Only what was learnt before the rejection is given, so a CRS rejected before the file is read has no geometry facts. `/check-boundary` logs the same facts after its error code.
 
-Each rejection is logged once, by `TraceIdMiddleware`, so the handler adds no line of its own. An unhandled exception bypasses that middleware: it returns a 500 and is logged by the ASGI server.
+Each rejection is logged once, by `TraceIdMiddleware`, so the handler adds no line of its own. The middleware adds no line for an unhandled exception: that returns a 500 and is logged by the ASGI server.
 
-`ExtraFieldsFilter` adds the `x-cdp-request-id` trace id to every line, so a request can be followed from the calling service.
+`ExtraFieldsFilter` adds the `x-cdp-request-id` trace id to every line, so a request can be followed from the calling service. Lines logged once the response is ready, such as the access line, also carry `http.response.status_code` and `http.response.response_time` (milliseconds).

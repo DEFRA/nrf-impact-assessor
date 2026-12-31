@@ -60,7 +60,7 @@ def build_quote_patch_payload(
             find_intersecting_catchments against the same data version the
             assessment ran on.
         impact_requested_at: The job's `impactRequestedAt`, echoed back so
-            nrf-backend can ignore a callback older than its latest request.
+            nrf-backend can ignore a callback that does not answer its latest request.
 
     Returns:
         Dict matching the nrf-backend PATCH /quotes/{reference} schema, or None
