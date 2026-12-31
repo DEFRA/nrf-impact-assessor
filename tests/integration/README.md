@@ -18,6 +18,7 @@ tests/integration/
 ├── README.md      # This file
 ├── conftest.py    # Test fixtures (database, sample data)
 ├── assess/        # Assessment tests
+├── core/          # Shared core package tests
 ├── data_sync/     # Data sync tests
 │   └── conftest.py  # Dummy AWS credentials and sync state cleanup
 ├── repositories/  # Repository query tests

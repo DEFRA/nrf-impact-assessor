@@ -6,15 +6,10 @@ from sqlalchemy.orm import Session
 
 from app.core.active_version import get_active_version
 
-pytestmark = pytest.mark.integration
-
-
-@pytest.fixture(autouse=True)
-def _clean(test_engine):
-    yield
-    with test_engine.begin() as conn:
-        conn.execute(text("DELETE FROM public.data_active_version"))
-        conn.execute(text("TRUNCATE public.nn_catchments"))
+pytestmark = [
+    pytest.mark.integration,
+    pytest.mark.usefixtures("clean_reference_tables"),
+]
 
 
 def _insert_nn_version(session: Session, version: int) -> None:
