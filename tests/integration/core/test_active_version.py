@@ -4,7 +4,7 @@ import pytest
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.active_version import get_active_version
+from nrf_impact_core.active_version import get_active_version
 
 pytestmark = [
     pytest.mark.integration,

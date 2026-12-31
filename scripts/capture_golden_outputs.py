@@ -148,7 +148,7 @@ def main() -> None:
     from sqlalchemy import create_engine
 
     from app.config import DatabaseSettings
-    from app.core.repository import Repository
+    from nrf_impact_core.repository import Repository
 
     repository = Repository(create_engine(DatabaseSettings().connection_url))
     for scenario in SCENARIOS:

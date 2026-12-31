@@ -8,8 +8,8 @@ import boto3
 from botocore.exceptions import ClientError
 from pydantic import ValidationError
 
-from app.core.spatial.crs import SUPPORTED_CRS
 from app.models.job import ImpactAssessmentJob
+from nrf_impact_core.spatial.crs import SUPPORTED_CRS
 
 logger = logging.getLogger(__name__)
 

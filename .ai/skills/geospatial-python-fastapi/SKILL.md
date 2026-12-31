@@ -14,9 +14,9 @@ Read these project rules before editing geospatial code:
 
 Use repository examples as the source of truth:
 
-- `app/core/models.py` for SQLAlchemy 2 + GeoAlchemy model style.
+- `packages/nrf-impact-core/src/nrf_impact_core/models.py` for SQLAlchemy 2 + GeoAlchemy model style.
 - `app/boundary/router.py`, `app/wwtw/router.py`, and `app/tiles/router.py` for API boundary and CRS patterns.
-- `app/core/repository.py` for PostGIS query patterns.
+- `packages/nrf-impact-core/src/nrf_impact_core/repository.py` for PostGIS query patterns.
 - `scripts/load_data.py` for batch GeoPandas ingestion.
 
 ## API Endpoint Checklists

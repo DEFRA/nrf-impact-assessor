@@ -5,7 +5,7 @@ import pytest
 from shapely.geometry import box
 
 from app.boundary.router import _find_intersecting_edps
-from app.core.repository import Repository
+from nrf_impact_core.repository import Repository
 
 from .conftest import (
     TEST_BOUNDARY_BOX,

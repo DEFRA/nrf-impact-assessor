@@ -17,7 +17,7 @@ from capture_golden_outputs import (
     run_scenario,
 )
 
-from app.core.repository import Repository
+from nrf_impact_core.repository import Repository
 
 pytestmark = [pytest.mark.regression, pytest.mark.fixture_data]
 

@@ -6,8 +6,8 @@ import pytest
 from load_data import SpatialDataLoader
 from sqlalchemy import func, select
 
-from app.core.models import EdpExcludedAreas
-from app.core.repository import Repository
+from nrf_impact_core.models import EdpExcludedAreas
+from nrf_impact_core.repository import Repository
 
 pytestmark = pytest.mark.integration
 

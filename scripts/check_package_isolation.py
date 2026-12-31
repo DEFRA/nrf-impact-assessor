@@ -1,10 +1,12 @@
 #!/usr/bin/env python3
 """Check that core, nutrient and GCN each work as a separately installed package.
 
-Builds a wheel for each package in ``packages/`` from the code in ``app/``,
-with its imports renamed to the published names, and installs each one into its
+Builds a wheel for each package in ``packages/`` and installs each one into its
 own clean virtual environment. In each environment it then checks imports,
-declared dependencies and the package's own tests. ``app/`` is only read.
+declared dependencies and the package's own tests. The code is only read.
+
+GCN still lives in ``app/gcn``, so its files are copied with their imports
+renamed to the published name.
 
 Dependencies install at the versions in ``uv.lock``, so this does not test the
 oldest or newest versions each package allows.
@@ -61,21 +63,22 @@ class Package:
     needs_core: bool = True
 
 
+CORE_SOURCE = "packages/nrf-impact-core/src/nrf_impact_core"
+NUTRIENT_SOURCE = "packages/nrf-nutrient/src/nrf_nutrient"
 PACKAGES = (
     Package(
         "nrf-impact-core",
-        "app/core",
+        CORE_SOURCE,
         "nrf_impact_core",
-        (
-            "tests/unit/core",
-            "tests/unit/spatial",
-            "tests/unit/utils/test_spatial_utils.py",
-            "tests/unit/repositories/test_repository_instance_cache.py",
-            "tests/unit/data_sync/test_tracking_schema.py",
-        ),
+        ("packages/nrf-impact-core/tests",),
         needs_core=False,
     ),
-    Package("nrf-nutrient", "app/nutrient", "nrf_nutrient", ("tests/unit/nutrient",)),
+    Package(
+        "nrf-nutrient",
+        NUTRIENT_SOURCE,
+        "nrf_nutrient",
+        ("packages/nrf-nutrient/tests",),
+    ),
     Package(
         "nrf-gcn",
         "app/gcn",
@@ -103,7 +106,9 @@ print("psycopg2 loads")
 """
 
 
-def run(*command: str | Path, cwd: Path) -> subprocess.CompletedProcess[str]:
+def run(
+    *command: str | Path, cwd: Path, extra_env: dict[str, str] | None = None
+) -> subprocess.CompletedProcess[str]:
     return subprocess.run(  # noqa: S603 - fixed commands built in this file
         [str(part) for part in command],
         cwd=cwd,
@@ -111,7 +116,8 @@ def run(*command: str | Path, cwd: Path) -> subprocess.CompletedProcess[str]:
             key: value
             for key, value in os.environ.items()
             if not key.upper().startswith(CLEARED_SETTINGS)
-        },
+        }
+        | (extra_env or {}),
         capture_output=True,
         text=True,
         check=False,
@@ -127,7 +133,7 @@ def must_run(*command: str | Path, cwd: Path) -> str:
 
 
 def copy_renamed(source: Path, destination: Path) -> None:
-    """Copy Python files, renaming app.<package> to the published import name."""
+    """Copy Python files, renaming app.gcn to its published import name."""
     files = [source] if source.is_file() else sorted(source.rglob("*.py"))
     if not files:
         message = f"No Python files at {source}"
@@ -135,9 +141,7 @@ def copy_renamed(source: Path, destination: Path) -> None:
     for file in files:
         relative = Path(file.name) if source.is_file() else file.relative_to(source)
         text = file.read_text()
-        for package in PACKAGES:
-            old = re.escape(package.source.replace("/", "."))
-            text = re.sub(rf"\b{old}\b", package.module, text)
+        text = re.sub(r"\bapp\.gcn\b", "nrf_gcn", text)
         target = destination / relative
         target.parent.mkdir(parents=True, exist_ok=True)
         target.write_text(text)
@@ -177,8 +181,6 @@ def undeclared_imports(package: Package) -> tuple[set[str], set[str]]:
                 parts = name.split(".")
                 if parts[0] != "app":
                     imported.add(parts[0])
-                elif parts[:2] == ["app", "core"]:
-                    imported.add("nrf_impact_core")
                 elif "/".join(parts[:2]) != package.source:
                     imported.add(name)
     imported -= set(sys.stdlib_module_names) | {package.module}
@@ -265,21 +267,27 @@ def check_package(
 CONTRACT_BREAKS = (
     (
         "core imports nutrient",
-        "app/core/sql.py",
-        "import app.nutrient.config",
-        "app.core is not allowed to import app.nutrient",
+        f"{CORE_SOURCE}/sql.py",
+        "import nrf_nutrient.config",
+        "nrf_impact_core is not allowed to import nrf_nutrient",
     ),
     (
         "core imports service",
-        "app/core/sql.py",
+        f"{CORE_SOURCE}/sql.py",
         "import app.config",
-        "app.core is not allowed to import app.config",
+        "nrf_impact_core is not allowed to import app",
     ),
     (
         "nutrient imports GCN",
-        "app/nutrient/config.py",
+        f"{NUTRIENT_SOURCE}/config.py",
         "import app.gcn.config",
-        "app.nutrient is not allowed to import app.gcn",
+        "nrf_nutrient is not allowed to import app",
+    ),
+    (
+        "GCN imports nutrient",
+        "app/gcn/config.py",
+        "import nrf_nutrient.config",
+        "app.gcn is not allowed to import nrf_nutrient",
     ),
     (
         "GCN imports service",
@@ -289,33 +297,41 @@ CONTRACT_BREAKS = (
     ),
     (
         "lazy import",
-        "app/core/sql.py",
-        "def _lazy():\n    from app.nutrient import config\n    return config",
-        "app.core is not allowed to import app.nutrient",
+        f"{CORE_SOURCE}/sql.py",
+        "def _lazy():\n    from nrf_nutrient import config\n    return config",
+        "nrf_impact_core is not allowed to import nrf_nutrient",
     ),
     ("unlisted package", "app/unlisted/__init__.py", "", "unlisted"),
 )
-UNCHANGED = ("unchanged code", "app/core/sql.py", "")
+UNCHANGED = ("unchanged code", f"{CORE_SOURCE}/sql.py", "")
 DYNAMIC_IMPORT = (
     "dynamic import",
-    "app/core/sql.py",
-    "import importlib\nimportlib.import_module('app.nutrient.config')",
+    f"{CORE_SOURCE}/sql.py",
+    "import importlib\nimportlib.import_module('nrf_nutrient.config')",
 )
 
 
 def contract_result(work: Path, name: str, file: str, line: str) -> tuple[bool, str]:
     """Whether import-linter passes after adding `line` to `file`, and its output."""
     copy = work / "contract" / name.replace(" ", "-")
-    shutil.copytree(
-        ROOT / "app", copy / "app", ignore=shutil.ignore_patterns("__pycache__")
-    )
+    for folder in ("app", CORE_SOURCE, NUTRIENT_SOURCE):
+        shutil.copytree(
+            ROOT / folder, copy / folder, ignore=shutil.ignore_patterns("__pycache__")
+        )
     shutil.copy(ROOT / "pyproject.toml", copy)
     target = copy / file
     target.parent.mkdir(exist_ok=True)
     with target.open("a") as handle:
         handle.write(f"\n{line}\n")
     linter = Path(sys.executable).parent / "lint-imports"
-    result = run(linter, "--no-cache", cwd=copy)
+    # Ahead of the installed packages, which point at the unmodified code.
+    sources = [str((copy / s).parent) for s in (CORE_SOURCE, NUTRIENT_SOURCE)]
+    result = run(
+        linter,
+        "--no-cache",
+        cwd=copy,
+        extra_env={"PYTHONPATH": os.pathsep.join(sources)},
+    )
     output = result.stdout + result.stderr
     if "Contracts:" not in output:
         raise RuntimeError(output)

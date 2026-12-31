@@ -18,10 +18,10 @@ from geoalchemy2.functions import (
 )
 from sqlalchemy import select
 
-from app.core.active_version import get_active_version
-from app.core.config import CONSTANTS
-from app.core.models import LpaBoundaries
-from app.core.repository import Repository
+from nrf_impact_core.active_version import get_active_version
+from nrf_impact_core.config import CONSTANTS
+from nrf_impact_core.models import LpaBoundaries
+from nrf_impact_core.repository import Repository
 
 logger = logging.getLogger(__name__)
 

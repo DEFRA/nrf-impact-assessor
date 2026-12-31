@@ -16,7 +16,7 @@ from app.models.domain import (
     SpatialAssignment,
     WastewaterImpact,
 )
-from app.nutrient.config import RequiredColumns
+from nrf_nutrient.config import RequiredColumns
 
 
 def to_domain_models(

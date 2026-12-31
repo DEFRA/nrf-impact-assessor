@@ -4,6 +4,8 @@ line-length = 88
 # Assume Python 3.14
 target-version = "py314"
 
+src = [".", "packages/nrf-impact-core/src", "packages/nrf-nutrient/src"]
+
 [lint]
 # Enable a comprehensive set of rules
 select = [
@@ -72,9 +74,10 @@ ignore = [
 [lint.per-file-ignores]
 "__init__.py" = ["E402", "F401"]
 "tests/**/*.py" = ["S101"]        # Allow to assert in tests
+"packages/*/tests/*.py" = ["S101"]
 "app/**/test_*.py" = ["S101"]     # Allow to assert in app test files
 "scripts/load_data.py" = ["ALL"]
-"app/core/repository.py" = ["S608"]
+"packages/nrf-impact-core/src/nrf_impact_core/repository.py" = ["S608"]
 
 # Enable auto-fixing
 fixable = ["ALL"]

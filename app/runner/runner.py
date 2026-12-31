@@ -8,9 +8,9 @@ import logging
 import geopandas as gpd
 import pandas as pd
 
-from app.core.repository import Repository
 from app.gcn.assessment import GcnAssessment
-from app.nutrient.assessment import NutrientAssessment
+from nrf_impact_core.repository import Repository
+from nrf_nutrient.assessment import NutrientAssessment
 
 logger = logging.getLogger(__name__)
 

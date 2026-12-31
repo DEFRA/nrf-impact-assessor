@@ -15,20 +15,6 @@ from sqlalchemy.orm import Session
 
 from app.aws.s3 import S3Client, S3ObjectError
 from app.config import AWSConfig, DatabaseSettings, DataSyncConfig
-from app.core.active_version import get_active_version
-from app.core.models import (
-    CoefficientLayer,
-    DataLoadHistory,
-    EdpBoundaryLayer,
-    EdpEdges,
-    EdpExcludedAreas,
-    LookupTable,
-    LpaBoundaries,
-    NnCatchments,
-    Subcatchments,
-    WwtwCatchments,
-)
-from app.core.repository import clear_spatial_caches
 from app.data_sync.manifest import Manifest, TableEntry
 from app.data_sync.qc import parse_qc_failures
 from app.data_sync.qc_rules import load_qc_rules
@@ -41,6 +27,20 @@ from app.gcn.models import GcnPonds, GcnRiskZones
 from app.models.db import DataSyncRun
 from app.models.domain import DataProvenance, TableProvenance
 from app.repositories.engine import create_db_engine, get_shared_repository
+from nrf_impact_core.active_version import get_active_version
+from nrf_impact_core.models import (
+    CoefficientLayer,
+    DataLoadHistory,
+    EdpBoundaryLayer,
+    EdpEdges,
+    EdpExcludedAreas,
+    LookupTable,
+    LpaBoundaries,
+    NnCatchments,
+    Subcatchments,
+    WwtwCatchments,
+)
+from nrf_impact_core.repository import clear_spatial_caches
 
 logger = logging.getLogger(__name__)
 

@@ -1,14 +1,14 @@
 """Moving the active-version pointer for reference tables (DM-4 rollback).
 
-Reading the pointer is get_active_version in app/core/active_version.py,
+Reading the pointer is get_active_version in nrf_impact_core/active_version.py,
 which the assessments use. Writing it is a service operation and stays here.
 """
 
 from sqlalchemy import text
 from sqlalchemy.orm import Session
 
-from app.core.active_version import get_active_version
-from app.core.sql import assert_safe_identifier
+from nrf_impact_core.active_version import get_active_version
+from nrf_impact_core.sql import assert_safe_identifier
 
 
 def set_active_version(session: Session, table: str, version: int) -> None:

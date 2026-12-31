@@ -6,7 +6,7 @@ from pydantic import ValidationError
 
 def test_default_config_values():
     """Test default configuration values."""
-    from app.nutrient.config import DEFAULT_CONFIG
+    from nrf_nutrient.config import DEFAULT_CONFIG
 
     assert DEFAULT_CONFIG.precautionary_buffer_percent == pytest.approx(20.0)
     assert DEFAULT_CONFIG.greenspace.threshold_area_ha == pytest.approx(2.5)
@@ -23,7 +23,7 @@ def test_default_config_values():
 
 def test_suds_reduction_calculation():
     """Test SuDS total reduction factor calculation."""
-    from app.nutrient.config import SuDsConfig
+    from nrf_nutrient.config import SuDsConfig
 
     suds = SuDsConfig(capture_percent=80.0, removal_rate_percent=25.0)
 
@@ -33,7 +33,7 @@ def test_suds_reduction_calculation():
 
 def test_precautionary_buffer_calculation():
     """Test precautionary buffer factor calculation."""
-    from app.nutrient.config import AssessmentConfig
+    from nrf_nutrient.config import AssessmentConfig
 
     config = AssessmentConfig(precautionary_buffer_percent=20.0)
 

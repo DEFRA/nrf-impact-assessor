@@ -35,6 +35,7 @@ jobs:
       - name: Test code and Create Test Coverage Reports
         run: |
           uv sync --frozen
+          uv run --frozen --no-sync python -m nrf_impact_core.spatial.datum_grid
           uv run --frozen --no-sync ruff check
           uv run --frozen --no-sync lint-imports
           uv run --frozen --no-sync pytest

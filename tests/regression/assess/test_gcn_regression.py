@@ -30,8 +30,8 @@ import geopandas as gpd
 import pandas as pd
 import pytest
 
-from app.core.repository import Repository
 from app.runner.runner import run_assessment
+from nrf_impact_core.repository import Repository
 
 # Mark all tests in this module as regression tests
 pytestmark = pytest.mark.regression

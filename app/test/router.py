@@ -38,7 +38,6 @@ from app.clients.backend_client import BackendClient
 from app.clients.payload_mapper import build_quote_patch_payload
 from app.common.tracing import ctx_trace_id
 from app.config import AWSConfig, BackendConfig
-from app.core.repository import Repository
 from app.data_sync.service import REFERENCE_TABLES
 from app.models.domain import (
     CatchmentImpact,
@@ -53,6 +52,7 @@ from app.models.enums import AssessmentType
 from app.models.job import BoundaryGeojson, ImpactAssessmentJob, IntersectingEdp
 from app.repositories.engine import get_shared_repository
 from app.runner.runner import run_assessment
+from nrf_impact_core.repository import Repository
 
 _NRF_REFERENCE_PATTERN = re.compile(r"^NRL-\d{6}$")
 

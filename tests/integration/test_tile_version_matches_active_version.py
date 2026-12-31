@@ -12,10 +12,10 @@ import pytest
 from shapely.affinity import translate
 
 import app.tiles.router as tiles_router_module
-from app.core.active_version import get_active_version
-from app.core.repository import Repository
 from app.data_sync.active_version import set_active_version
 from app.tiles.router import TILE_LAYERS, _resolve_layer_version
+from nrf_impact_core.active_version import get_active_version
+from nrf_impact_core.repository import Repository
 
 from .conftest import TEST_BOUNDARY_BOX, insert_spatial_row
 

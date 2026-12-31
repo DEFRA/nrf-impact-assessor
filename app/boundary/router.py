@@ -55,11 +55,11 @@ from app.boundary.lpas import UnnamedLpaError, find_intersecting_lpas
 from app.boundary.validation import validate_coordinate_range
 from app.common.errors import ClientErrorLogLevel, LogFacts, LoggedHTTPException
 from app.config import ApiServerConfig
-from app.core.active_version import get_active_version
-from app.core.config import CONSTANTS
-from app.core.models import EdpBoundaryLayer, EdpExcludedAreas
-from app.core.repository import Repository
 from app.repositories.engine import get_shared_repository
+from nrf_impact_core.active_version import get_active_version
+from nrf_impact_core.config import CONSTANTS
+from nrf_impact_core.models import EdpBoundaryLayer, EdpExcludedAreas
+from nrf_impact_core.repository import Repository
 
 logger = logging.getLogger(__name__)
 

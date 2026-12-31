@@ -42,6 +42,9 @@ pipx install uv
 # sync dependencies
 uv sync
 
+# install the OSTN15 grid, which coordinate conversions refuse to run without
+uv run python -m nrf_impact_core.spatial.datum_grid
+
 # source python venv
 source .venv/bin/activate
 
@@ -49,11 +52,13 @@ source .venv/bin/activate
 pre-commit install
 ```
 
+The assessments' shared code and the nutrient assessment are separate packages, `packages/nrf-impact-core` and `packages/nrf-nutrient`. `uv sync` installs both in editable mode, so import them as `nrf_impact_core` and `nrf_nutrient`. The rest of the service, including GCN, is in `app/`.
+
 This opinionated template uses the [`Fast API`](https://fastapi.tiangolo.com/) Python API framework.
 
 ### Environment Variable Configuration
 
-The application uses Pydantic's `BaseSettings` for configuration management in `app/config.py` (service), `app/core/config.py`, `app/nutrient/config.py` and `app/gcn/config.py`, automatically mapping environment variables to configuration fields.
+The application uses Pydantic's `BaseSettings` for configuration management in `app/config.py` (service), `packages/nrf-impact-core/src/nrf_impact_core/config.py`, `packages/nrf-nutrient/src/nrf_nutrient/config.py` and `app/gcn/config.py`, automatically mapping environment variables to configuration fields.
 
 In CDP, environment variables and secrets need to be set using CDP conventions.  See links below:
 - [CDP App Config](https://github.com/DEFRA/cdp-documentation/blob/main/how-to/config.md)
@@ -160,7 +165,7 @@ A `Makefile` is provided for common development tasks. Run `make help` to see al
 | Command | Description |
 |:---|:---|
 | `make help` | Show all available targets |
-| `make test` | Run unit tests (`tests/` and `app/`) |
+| `make test` | Run unit tests (`tests/`, `app/` and `packages/`) |
 | `make lint` | Run Ruff linter |
 | `make format` | Format code and auto-fix lint issues |
 | `make build` | Build the service Docker container |

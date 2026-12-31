@@ -1,5 +1,5 @@
-from app.core.models import Base, DataActiveVersion
 from app.models.db import DataRollbackEvent
+from nrf_impact_core.models import Base, DataActiveVersion
 
 
 def test_data_active_version_table_name():

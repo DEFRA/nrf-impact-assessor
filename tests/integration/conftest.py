@@ -15,7 +15,7 @@ from shapely.geometry import MultiPolygon, Polygon, box
 from sqlalchemy import create_engine, text
 from sqlalchemy.engine import Engine
 
-from app.core.repository import Repository
+from nrf_impact_core.repository import Repository
 from tests.conftest import EDP_ID
 
 CRS_BNG = "EPSG:27700"
@@ -275,7 +275,7 @@ def sample_lookup_data(repository: Repository) -> dict:
     """
     from sqlalchemy import insert
 
-    from app.core.models import LookupTable
+    from nrf_impact_core.models import LookupTable
 
     lookup_data = {
         "id": uuid4(),

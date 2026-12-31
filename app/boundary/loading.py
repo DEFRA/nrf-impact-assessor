@@ -25,8 +25,8 @@ from app.boundary.validation import (
     validate_geometry,
 )
 from app.common.errors import LogFacts
-from app.core.spatial.crs import SUPPORTED_CRS
-from app.core.spatial.utils import UnsupportedCRSError, ensure_crs
+from nrf_impact_core.spatial.crs import SUPPORTED_CRS
+from nrf_impact_core.spatial.utils import UnsupportedCRSError, ensure_crs
 
 WGS84 = "EPSG:4326"
 _WGS84_CRS = CRS(WGS84)

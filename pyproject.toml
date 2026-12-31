@@ -19,6 +19,8 @@ dependencies = [
     "httpx==0.29.0",
     "moto>=5.2.7",
     "notifications-python-client>=12.1.0",
+    "nrf-impact-core==0.1.0",
+    "nrf-nutrient==0.1.0",
     "numpy>=2.5.3",
     "pillow>=12.3.0",
     "psycopg2-binary>=2.9.12",
@@ -47,25 +49,43 @@ dev = [
 ]
 
 
+[tool.uv.workspace]
+members = ["packages/nrf-impact-core", "packages/nrf-nutrient"]
+
+# These names aren't reserved on PyPI, so always say where they come from.
+[tool.uv.sources]
+nrf-impact-core = { workspace = true }
+nrf-nutrient = { workspace = true }
+
 [tool.taskipy.tasks]
 dev = "bash -c 'export GIT_HASH=$(git rev-parse HEAD) DB_HOST=${DB_HOST:-localhost} DB_PORT=${DB_PORT:-5432} && uvicorn app.main:app --host 0.0.0.0 --port 8085 --reload'"
 format = "uv run ruff format . && uv run ruff check . --fix --exit-zero"
 
-# Assessment package boundaries. app.core is shared by every assessment,
-# app.nutrient and app.gcn are the assessments themselves, and everything else
-# is the service around them. Higher layers may import lower ones, never the
-# reverse, and the two assessments may not import each other. The contract is
-# exhaustive, so a new top-level app package fails until it is given a layer.
+# Package boundaries. nrf_impact_core is shared by every assessment,
+# nrf_nutrient and app.gcn are the assessments, and the rest of app is the
+# service around them. Higher layers may import lower ones, never the reverse,
+# and the assessments may not import each other. The app contract is exhaustive,
+# so a new top-level app package fails until it is given a layer.
 [tool.importlinter]
-root_package = "app"
+root_packages = ["app", "nrf_nutrient", "nrf_impact_core"]
 
 [[tool.importlinter.contracts]]
-name = "Assessment packages are layered over app.core"
+name = "Packages never import the service, and core never imports an assessment"
+type = "layers"
+layers = ["app", "nrf_nutrient", "nrf_impact_core"]
+
+[[tool.importlinter.contracts]]
+name = "GCN never imports the service"
 type = "layers"
 containers = ["app"]
 exhaustive = true
 layers = [
     "aerial_proxy : assess : assessments : aws : base_prices : boundary : clients : common : config : consumer : data_sync : edps : health : inflation_indexes : levy : main : models : orchestrator : outputs : repositories : runner : test : tiles : validation : version : wwtw",
-    "nutrient | gcn",
-    "core",
+    "gcn",
 ]
+
+[[tool.importlinter.contracts]]
+name = "GCN never imports nutrient"
+type = "forbidden"
+source_modules = ["app.gcn"]
+forbidden_modules = ["nrf_nutrient"]

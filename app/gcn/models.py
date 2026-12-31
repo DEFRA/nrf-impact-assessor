@@ -1,6 +1,6 @@
 """ORM models for the GCN reference layers."""
 
-from app.core.models import Base, SpatialLayerMixin
+from nrf_impact_core.models import Base, SpatialLayerMixin
 
 
 class GcnRiskZones(SpatialLayerMixin, Base):

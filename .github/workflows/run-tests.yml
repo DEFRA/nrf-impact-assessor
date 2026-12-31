@@ -10,12 +10,11 @@ on:
     paths:
       - "app/assessments/**"
       - "app/config.py"
-      - "app/core/**"
       - "app/data_sync/**"
       - "app/gcn/**"
       - "app/models/**"
-      - "app/nutrient/**"
       - "app/repositories/**"
+      - "packages/**"
       - "alembic/**"
       - "scripts/load_data.py"
       - "tests/data/**"

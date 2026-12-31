@@ -5,7 +5,7 @@ from shapely.geometry import box
 from sqlalchemy import text
 
 from app.boundary.router import _find_intersecting_catchments
-from app.core.repository import Repository
+from nrf_impact_core.repository import Repository
 
 from .conftest import TEST_BOUNDARY_BOX, bng_gdf, set_active_version
 

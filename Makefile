@@ -37,7 +37,7 @@ export DB_IAM_AUTHENTICATION
 export PYTHONPATH := .
 
 test: ## Run unit tests only (integration and regression excluded by default)
-	uv run pytest tests/ app/ -v
+	uv run pytest tests/ app/ packages/ -v
 
 test-integration: ## Run integration tests against the local test_nrf_impact DB
 	uv run pytest tests/integration/ -v -m integration

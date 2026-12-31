@@ -221,7 +221,7 @@ _WARP_MARGIN_PIXELS = 2
 _WARP_JPEG_QUALITY = 85
 
 # Built lazily and shared: pyproj resolves the most accurate operation
-# available, which is OSTN15 wherever scripts/install_ostn15.py has run.
+# available, which is OSTN15 wherever nrf_impact_core.spatial.datum_grid has installed it.
 _to_national_grid: Transformer | None = None
 
 
