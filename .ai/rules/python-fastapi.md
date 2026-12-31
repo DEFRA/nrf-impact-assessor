@@ -10,12 +10,10 @@ alwaysApply: true
 
 - Target Python 3.14 and use modern standard-library typing syntax.
 - Prefer functional, declarative patterns; avoid classes unless they provide clear value.
-- Favour modularisation and iteration over duplication.
-- Do not redefine a constant another `app/` module or `app/config.py` already holds (e.g. a square-metres-per-hectare factor); import it.
 - Name variables descriptively using auxiliary verbs: `is_active`, `has_permission`, `should_retry`.
 - Use lowercase with underscores for all new Python file and directory names.
 - Apply the RORO pattern (Receive an Object, Return an Object) for non-trivial function boundaries.
-- Never mention a Jira ticket number (e.g. `NRF2-1234`) in a comment or docstring — it is harder to follow than the information itself and goes out of date. The commit and PR already carry the ticket link; put the rationale inline in the comment instead, concisely.
+- No Jira keys in comments or docstrings: they rot, and the PR carries the link.
 - Follow `.ruff.toml` for formatting, import ordering, lint rules, and ignored rules.
 
 ## Functions and Async
@@ -67,15 +65,11 @@ The repository layer mixes the SQLAlchemy ORM/query builder with raw `text()` fo
 - Pass **values** as bound parameters, never interpolate them into the SQL. With `text()` use named placeholders and a params dict: `session.execute(text("... WHERE name = :name"), {"name": name})`. Never f-string, `.format()`, `%`, or `+` a value into a SQL string.
 - Geometry/WKT from request input must go through bound params (`ST_GeomFromText(:geom_wkt)`) or a GeoAlchemy2 expression inside a `select()` — never string-interpolated.
 - SQL **identifiers** (schema, table, column names) cannot be parameterised. Only interpolate an identifier when both are true: (1) it comes from a hard-coded allowlist (e.g. the `TILE_LAYERS` dict) or a validated ORM construct, never request input; and (2) it is checked with a strict allowlist regex (see `_assert_safe_identifier` / `_assert_safe_qualified` in `app/repositories/repository.py`) before it reaches the SQL string.
-- When `text()` SQL is built from compiled ORM expressions (e.g. `_sa_params`), the structural args (`overlay_table`, `overlay_filter`, `output_field`) must be developer-controlled ORM constructs, not request-derived — the regex allowlists are the last line of defence, not a licence to pass user input.
-- A `# noqa: S608` (Ruff's SQL-injection lint) is only acceptable alongside a comment proving the interpolated value is from an allowlist/constant. When reviewing, treat any `S608` suppression, f-string/`.format()`/`%`/`+` in a `text()` call, or identifier interpolation as a finding until you have traced the value to a non-request, validated source.
+- Structural args to compiled `text()` SQL are developer-controlled ORM constructs; a `# noqa: S608` needs a comment tracing the value to an allowlist or constant.
 
 ## Performance
 
 - This project currently uses sync SQLAlchemy/PostGIS and geospatial libraries; do not convert to async DB access unless the architecture and driver stack are changed intentionally.
-- Cache static or frequently read data (Redis or in-memory) where latency matters.
-- Use lazy loading for large datasets; avoid pulling unnecessary columns or rows.
-- Optimise serialisation — let Pydantic handle validation rather than manual dict manipulation.
 - Do not expand module-level mutable state for durable production workflows. In-memory state is only acceptable when bounded, tested, and safe across restarts/workers.
 
 ## Pydantic v2
@@ -91,7 +85,7 @@ The repository layer mixes the SQLAlchemy ORM/query builder with raw `text()` fo
 - Prefer existing test fixtures and helper patterns under `tests/`.
 - Share a helper, fixture or constant on its second copy (nearest `conftest.py` or a shared module); a copy with the same role but other values counts.
 - When 3+ tests differ only in data, write one `@pytest.mark.parametrize` test. To cover a new table or case, add a parameter to the existing parametrised test rather than copying its body.
-- Run the smallest relevant test set first, then broader tests when shared behaviour changes.
+- Undo shared database state in a fixture's teardown, not after the assertions, so a failing test can't leak it.
 - A test that a database constraint rejects a row must match that constraint's name in the error (e.g. `pytest.raises(IntegrityError, match="ck_base_prices_base_price")`), not just the error type. A table with several constraints otherwise lets a different violation (a foreign key, a NOT NULL) pass the test.
 - Put exactly one call inside a `pytest.raises` block: the call under test. SonarQube flags a block that also builds the call's arguments inline (`calculate_levy(_charge("1"), 1, date(2028, 6, 24), [...])`), because a helper that raises the same error would pass the test. Build fixtures, dates and lists into local variables before the `with`, then pass the names in.
 - Keep assertions on the exception after the `with` block, using `as exc` (`assert exc.value.amount == ...`). An assertion inside the block after the raising call never runs.
