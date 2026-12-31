@@ -9,12 +9,11 @@ dependencies = [
     "alembic-postgresql-enum>=1.10.0",
     "asgi-logger==0.1.0",
     "aws-embedded-metrics==3.5.0",
-    "boto3==1.44.23",
+    "boto3==1.45.6",
     "cachetools>=8.0.5",
-    "dnspython==2.9.2",
     "ecs-logging==2.3.0",
     "email-validator>=2.3.0",
-    "fastapi[standard]==0.168.1",
+    "fastapi[standard]==0.168.4",
     "geoalchemy2>=0.20.0",
     "geopandas>=1.2.1",
     "httpx==0.29.0",
@@ -25,13 +24,12 @@ dependencies = [
     "psycopg2-binary>=2.9.12",
     "pyogrio>=0.13.0",
     "pydantic-settings==2.16.4",
-    "pymongo[aws,encryption,snappy,zstd]==4.20.3",
     "pyproj>=3.8.0",
     "python-multipart>=0.0.32",
     "pyyaml>=6.0.3",
     "sqlalchemy>=2.1.10",
     "typer>=0.26.8",
-    "uvicorn==0.57.0",
+    "uvicorn==0.58.0",
 ]
 
 [dependency-groups]
@@ -42,15 +40,15 @@ dev = [
     "pytest-asyncio==1.5.0",
     "pytest-cov==7.1.0",
     "pytest-mock>=3.15.1",
-    "ruff==0.17.7",
+    "ruff==0.17.8",
     "taskipy==1.14.1",
-    "boto3-stubs==1.44.23",
+    "boto3-stubs==1.45.6",
     "import-linter==2.17",
 ]
 
 
 [tool.taskipy.tasks]
-dev = "bash -c 'export GIT_HASH=$(git rev-parse HEAD) MONGO_URI=${MONGO_URI:-mongodb://localhost:27018/} DB_HOST=${DB_HOST:-localhost} DB_PORT=${DB_PORT:-5432} && uvicorn app.main:app --host 0.0.0.0 --port 8085 --reload'"
+dev = "bash -c 'export GIT_HASH=$(git rev-parse HEAD) DB_HOST=${DB_HOST:-localhost} DB_PORT=${DB_PORT:-5432} && uvicorn app.main:app --host 0.0.0.0 --port 8085 --reload'"
 format = "uv run ruff format . && uv run ruff check . --fix --exit-zero"
 
 # Assessment package boundaries. app.core is shared by every assessment,

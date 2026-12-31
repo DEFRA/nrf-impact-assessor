@@ -17,6 +17,7 @@ from pydantic import (
 from pydantic.alias_generators import to_camel
 
 from app.core.repository import Repository
+from app.edps.errors import edp_not_found
 from app.levy.calculator import (
     MAX_LEVY_AMOUNT,
     MAX_LEVY_UNITS,
@@ -27,6 +28,7 @@ from app.levy.calculator import (
 )
 from app.levy.service import price_levy
 from app.levy.wire import LevyRecalculationResponse
+from app.repositories.edps import get_edp
 from app.repositories.engine import get_shared_repository
 
 logger = logging.getLogger(__name__)
@@ -130,10 +132,25 @@ def _get_repository() -> Repository:
     return get_shared_repository()
 
 
-def _recalculate(body: LevyRecalculationRequest) -> LevyCalculation | None:
-    """Price the levy for the requested EDP, units and moment."""
+def _recalculate(body: LevyRecalculationRequest) -> LevyCalculation:
+    """Price the levy for the requested EDP, units and moment.
+
+    Raises:
+        HTTPException: 404 when the EDP does not exist or has no base price in force.
+    """
     with _get_repository().session() as session:
-        return price_levy(session, body.edp_id, body.units, body.request_date)
+        levy = price_levy(session, body.edp_id, body.units, body.request_date)
+        if levy is not None:
+            return levy
+        if get_edp(session, body.edp_id) is None:
+            raise edp_not_found(body.edp_id)
+        raise HTTPException(
+            status_code=status.HTTP_404_NOT_FOUND,
+            detail=(
+                f"No base price in force for EDP {body.edp_id} at "
+                f"{body.request_date.isoformat()}"
+            ),
+        )
 
 
 @router.post(
@@ -151,7 +168,10 @@ def _recalculate(body: LevyRecalculationRequest) -> LevyCalculation | None:
     },
     responses={
         400: {"description": "Invalid request"},
-        404: {"description": "No base price in force for the EDP at the date-time"},
+        404: {
+            "description": "EDP not found, or no base price in force for it at "
+            "the date-time"
+        },
         422: {"description": "Levy or units too large, or otherwise unavailable"},
     },
 )
@@ -186,14 +206,6 @@ async def recalculate_levy(request: Request) -> LevyRecalculationResponse:
             status_code=status.HTTP_422_UNPROCESSABLE_CONTENT,
             detail="Levy unavailable for the EDP at the request date-time",
         ) from None
-    if levy is None:
-        raise HTTPException(
-            status_code=status.HTTP_404_NOT_FOUND,
-            detail=(
-                f"No base price in force for EDP {body.edp_id} at "
-                f"{body.request_date.isoformat()}"
-            ),
-        )
 
     calculated_at = datetime.now(UTC)
     logger.info(

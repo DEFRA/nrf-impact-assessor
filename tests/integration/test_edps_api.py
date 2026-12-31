@@ -8,6 +8,7 @@ from fastapi.testclient import TestClient
 
 from app.core.repository import Repository
 from app.main import app
+from tests.conftest import UNKNOWN_EDP_DETAIL, UNKNOWN_EDP_ID
 from tests.integration.conftest import TEST_EDP_CAPACITY, insert_base_price
 
 pytestmark = pytest.mark.integration
@@ -36,10 +37,10 @@ def test_returns_the_edp_with_its_capacity(client: TestClient, repository: Repos
 
 
 def test_returns_404_for_an_unknown_edp(client: TestClient):
-    response = client.get(f"{URL}/99")
+    response = client.get(f"{URL}/{UNKNOWN_EDP_ID}")
 
     assert response.status_code == 404
-    assert response.json() == {"detail": "No EDP with id 99"}
+    assert response.json() == {"detail": UNKNOWN_EDP_DETAIL}
 
 
 def test_lists_every_edp_with_its_capacity(client: TestClient, repository: Repository):

@@ -15,7 +15,6 @@ from app.base_prices.router import router as base_prices_router
 from app.boundary.router import router as boundary_router
 from app.common.auth import require_api_key
 from app.common.errors import LoggedHTTPException
-from app.common.mongo import get_mongo_client
 from app.common.tls import cleanup_cert_files, init_custom_certificates
 from app.common.tracing import TraceIdMiddleware
 from app.config import ApiServerConfig, DatabaseSettings, DataSyncConfig, config
@@ -37,14 +36,6 @@ logger = getLogger(__name__)
 async def lifespan(_: FastAPI):
     # Startup
     init_custom_certificates()
-    # MongoDB is a CDP platform dependency the app does not otherwise read or
-    # write; leave MONGO_URI unset to run locally without a mongo container.
-    client = None
-    if config.mongo_uri:
-        client = await get_mongo_client()
-        logger.info("MongoDB client connected")
-    else:
-        logger.info("MONGO_URI unset: skipping MongoDB client")
     try:
         warm_shared_engine()
     except Exception:
@@ -60,9 +51,6 @@ async def lifespan(_: FastAPI):
     # Shutdown
     keepalive_stopped = await stop_keepalive(keepalive)
     await close_aerial_client()
-    if client:
-        await client.close()
-        logger.info("MongoDB client closed")
     if keepalive_stopped:
         cleanup_cert_files()
     else:
