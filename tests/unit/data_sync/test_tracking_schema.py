@@ -1,6 +1,6 @@
 """Unit-level checks on the data-sync tracking ORM models."""
 
-from app.models.db import DataLoadHistory
+from app.core.models import DataLoadHistory
 
 
 def test_data_load_history_has_row_version_column():

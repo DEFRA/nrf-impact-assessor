@@ -54,11 +54,12 @@ from app.boundary.loading import (
 from app.boundary.lpas import UnnamedLpaError, find_intersecting_lpas
 from app.boundary.validation import validate_coordinate_range
 from app.common.errors import ClientErrorLogLevel, LogFacts, LoggedHTTPException
-from app.config import CONSTANTS, ApiServerConfig
-from app.data_sync.active_version import get_active_version
-from app.models.db import EdpBoundaryLayer, EdpExcludedAreas
+from app.config import ApiServerConfig
+from app.core.active_version import get_active_version
+from app.core.config import CONSTANTS
+from app.core.models import EdpBoundaryLayer, EdpExcludedAreas
+from app.core.repository import Repository
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

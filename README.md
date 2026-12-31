@@ -53,7 +53,7 @@ This opinionated template uses the [`Fast API`](https://fastapi.tiangolo.com/) P
 
 ### Environment Variable Configuration
 
-The application uses Pydantic's `BaseSettings` for configuration management in `app/config.py`, automatically mapping environment variables to configuration fields.
+The application uses Pydantic's `BaseSettings` for configuration management in `app/config.py` (service), `app/core/config.py`, `app/nutrient/config.py` and `app/gcn/config.py`, automatically mapping environment variables to configuration fields.
 
 In CDP, environment variables and secrets need to be set using CDP conventions.  See links below:
 - [CDP App Config](https://github.com/DEFRA/cdp-documentation/blob/main/how-to/config.md)
@@ -76,6 +76,21 @@ uv run ruff check . --fix
 # Run formatting
 uv run ruff format .
 ```
+
+#### Package boundaries
+
+`app.core` is shared by every assessment, `app.nutrient` and `app.gcn` are the
+assessments, and the rest of `app` is the service around them. Core imports
+neither the assessments nor the service, the assessments import only core, and
+they never import each other. [import-linter](https://import-linter.readthedocs.io/)
+enforces this in CI with the contract in `pyproject.toml`:
+
+```bash
+uv run lint-imports
+```
+
+A new top-level package under `app` fails the check until it is added to a layer
+in that contract.
 
 #### Pre-commit Hooks
 

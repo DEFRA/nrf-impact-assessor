@@ -20,13 +20,13 @@ from shapely.geometry import Polygon
 from shapely.geometry.base import BaseGeometry
 
 from app.boundary.validation import (
-    SUPPORTED_CRS,
     coordinates_look_projected,
     validate_coordinate_range,
     validate_geometry,
 )
 from app.common.errors import LogFacts
-from app.spatial.utils import UnsupportedCRSError, ensure_crs
+from app.core.spatial.crs import SUPPORTED_CRS
+from app.core.spatial.utils import UnsupportedCRSError, ensure_crs
 
 WGS84 = "EPSG:4326"
 _WGS84_CRS = CRS(WGS84)

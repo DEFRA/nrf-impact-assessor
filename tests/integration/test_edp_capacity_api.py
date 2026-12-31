@@ -6,8 +6,8 @@ import pytest
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
+from app.core.repository import Repository
 from app.main import app
-from app.repositories.repository import Repository
 from app.test.edp_capacity import router as edp_capacity_router
 from tests.conftest import UNKNOWN_EDP_DETAIL, UNKNOWN_EDP_ID
 from tests.integration.conftest import insert_base_price

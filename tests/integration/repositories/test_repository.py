@@ -10,8 +10,8 @@ import pytest
 from geoalchemy2.functions import ST_Intersects
 from sqlalchemy import func, select
 
-from app.models.db import CoefficientLayer, LookupTable, NnCatchments
-from app.repositories.repository import Repository
+from app.core.models import CoefficientLayer, LookupTable, NnCatchments
+from app.core.repository import Repository
 
 # Mark all tests in this module as integration tests
 pytestmark = pytest.mark.integration

@@ -15,9 +15,9 @@ from fastapi.testclient import TestClient
 from sqlalchemy.engine import Engine
 from sqlalchemy.orm import Session
 
+from app.core.repository import Repository
 from app.levy.service import price_levy
 from app.main import app
-from app.repositories.repository import Repository
 from tests.integration.conftest import run_alembic, scratch_database
 
 pytestmark = pytest.mark.integration

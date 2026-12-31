@@ -12,11 +12,11 @@ from fastapi import APIRouter, Path
 from pydantic import Field
 
 from app.common.api_fields import CamelModel as _CamelModel
+from app.core.repository import Repository
 from app.edps.errors import edp_not_found
 from app.edps.router import EdpResponse
 from app.repositories import edps as store
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

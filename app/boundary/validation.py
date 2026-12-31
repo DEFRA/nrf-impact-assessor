@@ -9,11 +9,6 @@ import numpy as np
 
 _VALID_GEOM_TYPES = {"Polygon"}
 
-SUPPORTED_CRS = {
-    27700: "British National Grid",
-    4326: "WGS 84",
-}
-
 # Standard valid range for longitude/latitude.
 _WGS84_LON_RANGE = (-180.0, 180.0)
 _WGS84_LAT_RANGE = (-90.0, 90.0)

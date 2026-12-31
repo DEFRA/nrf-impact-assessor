@@ -18,10 +18,10 @@ from geoalchemy2.functions import (
 )
 from sqlalchemy import select
 
-from app.config import CONSTANTS
-from app.data_sync.active_version import get_active_version
-from app.models.db import LpaBoundaries
-from app.repositories.repository import Repository
+from app.core.active_version import get_active_version
+from app.core.config import CONSTANTS
+from app.core.models import LpaBoundaries
+from app.core.repository import Repository
 
 logger = logging.getLogger(__name__)
 

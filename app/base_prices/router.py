@@ -24,10 +24,10 @@ from app.common.api_fields import (
     StaffId,
     UpdateModel,
 )
+from app.core.repository import Repository
 from app.edps.errors import edp_not_found
 from app.repositories import base_prices as store
 from app.repositories.engine import get_shared_repository
-from app.repositories.repository import Repository
 
 logger = logging.getLogger(__name__)
 

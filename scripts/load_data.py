@@ -64,21 +64,20 @@ from fixture_manifest import validate_fixture_manifest  # noqa: E402
 from settings import ScriptSettings, db_settings  # noqa: E402
 from sqlalchemy import delete, func, select  # noqa: E402
 
-from app.models.db import (  # noqa: E402
+from app.core.models import (  # noqa: E402
     CoefficientLayer,
     EdpBoundaryLayer,
     EdpEdges,
     EdpExcludedAreas,
-    GcnPonds,
-    GcnRiskZones,
     LookupTable,
     LpaBoundaries,
     NnCatchments,
     Subcatchments,
     WwtwCatchments,
 )
+from app.gcn.models import GcnPonds, GcnRiskZones  # noqa: E402
 from app.repositories.engine import create_db_engine  # noqa: E402
-from app.repositories.repository import Repository  # noqa: E402
+from app.core.repository import Repository  # noqa: E402
 
 CRS_BRITISH_NATIONAL_GRID = "EPSG:27700"
 

@@ -12,7 +12,7 @@ from app.boundary.router import (
     _find_intersecting_edps,
     _find_intersecting_excluded_areas,
 )
-from app.repositories.repository import Repository
+from app.core.repository import Repository
 
 from .conftest import (
     TEST_BOUNDARY_BOX,

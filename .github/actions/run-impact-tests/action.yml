@@ -59,7 +59,7 @@ runs:
       if: ${{ inputs.test_type == 'regression' || inputs.test_type == 'all' }}
       shell: bash
       run: |
-        uv run pytest -m regression -v --override-ini="addopts="
+        uv run pytest -m "regression and not full_data" -v --override-ini="addopts="
 
     - name: Upload test results
       if: always()

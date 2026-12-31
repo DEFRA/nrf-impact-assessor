@@ -11,11 +11,8 @@ from typing import NamedTuple
 from sqlalchemy import func, select
 from sqlalchemy.orm import Session, aliased
 
-from app.models.db import (
-    BasePrice,
-    Edp,
-    LevyInflationIndex,
-)
+from app.core.models import Edp
+from app.models.db import BasePrice, LevyInflationIndex
 
 logger = logging.getLogger(__name__)
 

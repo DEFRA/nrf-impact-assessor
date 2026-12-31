@@ -13,8 +13,8 @@ from load_data import SpatialDataLoader
 from shapely.geometry import Polygon
 from sqlalchemy import delete, func, select
 
-from app.models.db import EdpExcludedAreas
-from app.repositories.repository import Repository
+from app.core.models import EdpExcludedAreas
+from app.core.repository import Repository
 
 pytestmark = pytest.mark.integration
 

@@ -3,7 +3,7 @@
 from sqlalchemy import select
 from sqlalchemy.orm import Session
 
-from app.models.db import Edp
+from app.core.models import Edp
 
 
 def get_edp(session: Session, edp_id: int) -> Edp | None:

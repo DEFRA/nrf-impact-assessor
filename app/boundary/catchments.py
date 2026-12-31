@@ -15,9 +15,9 @@ from geoalchemy2.functions import (
 )
 from sqlalchemy import func, select
 
-from app.data_sync.active_version import get_active_version
-from app.models.db import NnCatchments
-from app.repositories.repository import Repository
+from app.core.active_version import get_active_version
+from app.core.models import NnCatchments
+from app.core.repository import Repository
 
 
 def find_intersecting_catchments(

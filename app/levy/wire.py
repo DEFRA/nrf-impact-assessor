@@ -10,7 +10,7 @@ from datetime import datetime
 from pydantic import BaseModel, ConfigDict
 from pydantic.alias_generators import to_camel
 
-from app.calculators.levy import LevyCalculation
+from app.levy.calculator import LevyCalculation
 
 
 class LevyWire(BaseModel):
