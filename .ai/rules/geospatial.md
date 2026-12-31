@@ -61,9 +61,9 @@ These rules extend the Python & FastAPI standards with geospatial-specific const
 
 ## Performance
 
-- Limit every endpoint that returns features, and filter map endpoints by bounding box, tile or filter.
+- Limit every endpoint that returns features, and filter map endpoints by bounding box, tile or attribute.
 - Filter in the database before loading results into Python, avoiding N+1 queries, with indexes for common filters.
-- Run heavy spatial processing (large joins, file imports, tile generation, large GeoPandas workflows) outside request handlers, in a background job or batch command that returns a job ID or status.
+- Run heavy spatial processing (large joins, file imports, tile generation, large GeoPandas workflows) outside request handlers, in a background job or batch command; an endpoint that starts a long-running one returns a job ID or status.
 
 ## Alembic migrations
 
