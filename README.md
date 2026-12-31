@@ -194,7 +194,7 @@ The service will then run on `http://localhost:8085`.
 
 #### Option 2: Taskipy command
 
-Runs only the FastAPI application directly (no Docker, no dependent services). Use this when LocalStack, MongoDB and PostGIS are already running separately:
+Runs only the FastAPI application directly (no Docker, no dependent services). Use this when LocalStack and PostGIS are already running separately:
 
 ```bash
 uv run task dev
@@ -205,7 +205,7 @@ uv run task dev
 You can also manage Docker Compose services directly:
 
 ```bash
-make up        # start core services (LocalStack, MongoDB, PostGIS)
+make up        # start core services (LocalStack, PostGIS)
 make logs      # tail service logs
 make rebuild   # rebuild and restart after code changes
 ```

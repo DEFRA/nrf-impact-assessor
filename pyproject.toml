@@ -25,7 +25,6 @@ dependencies = [
     "psycopg2-binary>=2.9.12",
     "pyogrio>=0.13.0",
     "pydantic-settings==2.16.4",
-    "pymongo[aws,encryption,snappy,zstd]==4.20.3",
     "pyproj>=3.8.0",
     "python-multipart>=0.0.32",
     "pyyaml>=6.0.3",
@@ -49,5 +48,5 @@ dev = [
 
 
 [tool.taskipy.tasks]
-dev = "bash -c 'export GIT_HASH=$(git rev-parse HEAD) MONGO_URI=${MONGO_URI:-mongodb://localhost:27018/} DB_HOST=${DB_HOST:-localhost} DB_PORT=${DB_PORT:-5432} && uvicorn app.main:app --host 0.0.0.0 --port 8085 --reload'"
+dev = "bash -c 'export GIT_HASH=$(git rev-parse HEAD) DB_HOST=${DB_HOST:-localhost} DB_PORT=${DB_PORT:-5432} && uvicorn app.main:app --host 0.0.0.0 --port 8085 --reload'"
 format = "uv run ruff format . && uv run ruff check . --fix --exit-zero"

@@ -23,7 +23,6 @@ All `/test/*` endpoints are only mounted when `API_TESTING_ENABLED=true` and are
 
 - `postgres` — PostGIS with reference data (host port `$DB_PORT`, default `5432`)
 - `localstack` — SQS + SNS, gateway on the default host port `4566`
-- `mongodb` — tile metadata
 - `service` — the impact assessor; runs `python -m app.consumer`, which spawns the API server (`:8085`) as a subprocess and polls SQS in the main process
 
 Start everything:

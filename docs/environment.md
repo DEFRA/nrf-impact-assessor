@@ -14,9 +14,6 @@ This document describes all environment variables used by the application and it
 | `PORT` | `8086` | Port the server listens on. Overridden to `8085` by `compose.yml` and `scripts/start_dev_server.sh` locally |
 | `PYTHON_ENV` | `None` | Deployment environment. Set to `production` in CDP; enables startup validation of required secrets |
 | `LOG_CONFIG` | `None` | Path to the JSON logging config file |
-| `MONGO_URI` | `None` | MongoDB connection URI. Unset/blank skips the startup connection entirely — the app has no other mongo usage, so local runs need no mongo container |
-| `MONGO_DATABASE` | `nrf-impact-assessor` | MongoDB database name |
-| `MONGO_TRUSTSTORE` | `TRUSTSTORE_CDP_ROOT_CA` | TLS truststore for MongoDB |
 | `AWS_ENDPOINT_URL` | `None` | Override AWS endpoint (set to LocalStack URL locally). Also read by `AWSConfig` — see the AWS section below |
 | `HTTP_PROXY` | `None` | Outbound HTTP proxy URL |
 | `ENABLE_METRICS` | `false` | Enable CloudWatch EMF metrics emission |
