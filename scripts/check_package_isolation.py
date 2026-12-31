@@ -33,6 +33,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
+PYPROJECT = "pyproject.toml"
 
 # Service and cloud libraries that installing an assessment must not bring in.
 SERVICE_ONLY = {"boto3", "fastapi", "moto", "pymongo", "uvicorn", "alembic"}
@@ -150,10 +151,33 @@ def copy_renamed(source: Path, destination: Path) -> None:
 def build_wheel(package: Package, work: Path) -> Path:
     project = work / "build" / package.name
     copy_renamed(ROOT / package.source, project / "src" / package.module)
-    shutil.copy(ROOT / "packages" / package.name / "pyproject.toml", project)
+    shutil.copy(ROOT / "packages" / package.name / PYPROJECT, project)
     out = work / "wheels" / package.name
     must_run("uv", "build", "--wheel", "--out-dir", out, project, cwd=work)
     return next(out.glob("*.whl"))
+
+
+def declared_imports(package: Package) -> set[str]:
+    """Import names of the dependencies in the package's pyproject.toml."""
+    pyproject = tomllib.loads(
+        (ROOT / "packages" / package.name / PYPROJECT).read_text()
+    )
+    names = (
+        re.split(r"[<>=!~\[ ]", requirement, maxsplit=1)[0]
+        for requirement in pyproject["project"]["dependencies"]
+    )
+    return {IMPORT_NAMES.get(name, name).replace("-", "_") for name in names}
+
+
+def imported_modules(file: Path) -> set[str]:
+    """Every module a file imports, including inside functions."""
+    modules = set()
+    for node in ast.walk(ast.parse(file.read_text())):
+        if isinstance(node, ast.Import):
+            modules.update(alias.name for alias in node.names)
+        elif isinstance(node, ast.ImportFrom) and node.module:
+            modules.add(node.module)
+    return modules
 
 
 def undeclared_imports(package: Package) -> tuple[set[str], set[str]]:
@@ -162,27 +186,15 @@ def undeclared_imports(package: Package) -> tuple[set[str], set[str]]:
     An import of the service, or of another assessment, counts as missing even
     inside a function, where importing the module would not reveal it.
     """
-    pyproject = tomllib.loads(
-        (ROOT / "packages" / package.name / "pyproject.toml").read_text()
-    )
-    declared = set()
-    for requirement in pyproject["project"]["dependencies"]:
-        name = re.split(r"[<>=!~\[ ]", requirement, maxsplit=1)[0]
-        declared.add(IMPORT_NAMES.get(name, name).replace("-", "_"))
+    declared = declared_imports(package)
     imported = set()
     for file in (ROOT / package.source).rglob("*.py"):
-        for node in ast.walk(ast.parse(file.read_text())):
-            names = []
-            if isinstance(node, ast.Import):
-                names = [alias.name for alias in node.names]
-            elif isinstance(node, ast.ImportFrom) and node.module:
-                names = [node.module]
-            for name in names:
-                parts = name.split(".")
-                if parts[0] != "app":
-                    imported.add(parts[0])
-                elif "/".join(parts[:2]) != package.source:
-                    imported.add(name)
+        for name in imported_modules(file):
+            parts = name.split(".")
+            if parts[0] != "app":
+                imported.add(parts[0])
+            elif "/".join(parts[:2]) != package.source:
+                imported.add(name)
     imported -= set(sys.stdlib_module_names) | {package.module}
     return imported - declared, declared - imported - LOADED_INDIRECTLY
 
@@ -318,7 +330,7 @@ def contract_result(work: Path, name: str, file: str, line: str) -> tuple[bool, 
         shutil.copytree(
             ROOT / folder, copy / folder, ignore=shutil.ignore_patterns("__pycache__")
         )
-    shutil.copy(ROOT / "pyproject.toml", copy)
+    shutil.copy(ROOT / PYPROJECT, copy)
     target = copy / file
     target.parent.mkdir(exist_ok=True)
     with target.open("a") as handle:
